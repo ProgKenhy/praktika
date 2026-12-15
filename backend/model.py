@@ -35,6 +35,7 @@ class ModelError(Exception):
             "ConnectTimeout",
             "ConnectError",
             "OpenRouter limit",
+            "demo limit",
             "budget unavailable",
             "settings",
             "endpoint",
@@ -54,16 +55,20 @@ BUDGET = Path(__file__).resolve().parents[1] / "data" / "openrouter.sqlite"
 
 
 def reserve_request():
+    reserve_slot(BUDGET, 50, "OpenRouter limit")
+
+
+def reserve_slot(path, limit, error):
     """Atomic rolling limit across processes. Even failed requests consume a slot."""
     try:
-        BUDGET.parent.mkdir(exist_ok=True, parents=True)
-        with closing(sqlite3.connect(BUDGET)) as conn, conn:
+        path.parent.mkdir(exist_ok=True, parents=True)
+        with closing(sqlite3.connect(path)) as conn, conn:
             conn.execute("BEGIN IMMEDIATE")
             conn.execute("CREATE TABLE IF NOT EXISTS calls (at REAL NOT NULL)")
             now = time.time()
             conn.execute("DELETE FROM calls WHERE at<=?", (now - 86400,))
-            if conn.execute("SELECT COUNT(*) FROM calls").fetchone()[0] >= 50:
-                raise ModelError("OpenRouter limit")
+            if conn.execute("SELECT COUNT(*) FROM calls").fetchone()[0] >= limit:
+                raise ModelError(error)
             conn.execute("INSERT INTO calls VALUES (?)", (now,))
     except (sqlite3.Error, OSError):
         raise ModelError("budget unavailable") from None
@@ -162,7 +167,8 @@ def complete(instruction, data, *, max_tokens=900):
     }
     start = time.monotonic()
     try:
-        fallback_key = cfg.get("OPENROUTER_API_KEY")
+        public = bool(os.getenv("PRAKTIKA_ORIGIN"))
+        fallback_key = None if public else cfg.get("OPENROUTER_API_KEY")
         endpoint = cfg["OPENAI_BASE_URL"].rstrip("/")
         key = cfg["OPENAI_API_KEY"]
         for attempt in range(2):
@@ -176,6 +182,12 @@ def complete(instruction, data, *, max_tokens=900):
                         max_tokens=max(850, max_tokens),
                     )
                 reserve_request()
+            if public:
+                reserve_slot(
+                    Path(os.environ["PRAKTIKA_DB"]).with_name("demo-budget.sqlite"),
+                    30,
+                    "demo limit",
+                )
             result = httpx.post(
                 endpoint + "/chat/completions",
                 headers={"Authorization": "Bearer " + key},

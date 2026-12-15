@@ -88,7 +88,8 @@ function screen(s) {
       return `<h1>Давай знакомиться!</h1>
       <p>Я твой наставник в Онлайн Гимназии №1. Помогу разобраться в правилах школы и подготовлю к первому разговору с родителями.</p>
       <form id="start"><label for="name">Как тебя называть?</label>
-      <input id="name" name="name" type="text" maxlength="32" autocomplete="off" required placeholder="Имя или псевдоним">
+      <input id="name" name="name" type="text" maxlength="32" autocomplete="off" required placeholder="Например, Саша">
+      <small>Для демо выбери псевдоним. Вопросы и ответы получает внешний ИИ. Используй вымышленные данные.</small>
       <fieldset><legend>Как давно ты работаешь в продажах?</legend>
       ${options('experience',['Впервые в продажах','До года','Больше года'])}</fieldset>
       ${button('Начать диагностику')}</form>`

@@ -5,12 +5,15 @@ import logging
 import os
 import secrets
 import sqlite3
+import time
+from urllib.parse import urlsplit
 from contextlib import contextmanager, closing
 from pathlib import Path
 from typing import Annotated, Literal
 
 from fastapi import FastAPI, Request, Response, HTTPException
 from fastapi.staticfiles import StaticFiles
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, StrictInt
 
 from .mentor import answer
@@ -22,6 +25,16 @@ ROOT = Path(__file__).resolve().parents[1]
 DB = Path(os.getenv("PRAKTIKA_DB", ROOT / "data" / "sessions.sqlite"))
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 COOKIE = "praktika_session"
+ORIGIN = os.getenv("PRAKTIKA_ORIGIN", "")
+if ORIGIN and (
+    not ORIGIN.startswith("https://")
+    or not urlsplit(ORIGIN).hostname
+    or ORIGIN != "https://" + urlsplit(ORIGIN).netloc
+    or "@" in ORIGIN
+    or not os.getenv("PRAKTIKA_DB")
+    or DB.resolve() == (ROOT / "data" / "sessions.sqlite").resolve()
+):
+    raise RuntimeError("Public demo requires a dedicated PRAKTIKA_DB and HTTPS origin")
 
 
 @contextmanager
@@ -31,7 +44,29 @@ def db():
         conn.execute(
             "CREATE TABLE IF NOT EXISTS learners (id TEXT PRIMARY KEY, rev INTEGER, data TEXT)"
         )
+        if ORIGIN:
+            conn.execute(
+                "CREATE TABLE IF NOT EXISTS demo_sessions (id TEXT PRIMARY KEY, expires INTEGER, calls INTEGER DEFAULT 0)"
+            )
+            conn.execute(
+                "DELETE FROM demo_sessions WHERE expires<=?", (int(time.time()),)
+            )
+            conn.execute(
+                "DELETE FROM learners WHERE id NOT IN (SELECT id FROM demo_sessions)"
+            )
         yield conn
+
+
+def allow_inference(sid):
+    if ORIGIN:
+        with db() as conn:
+            changed = conn.execute(
+                "UPDATE demo_sessions SET calls=calls+1 WHERE id=? AND calls<12", (sid,)
+            )
+            if not changed.rowcount:
+                raise HTTPException(
+                    429, "Лимит этой демонстрации исчерпан. История доступна."
+                )
 
 
 def load(request):
@@ -80,13 +115,35 @@ def present(rev, state):
 
 @app.middleware("http")
 async def headers(request, call_next):
+    if ORIGIN:
+        if request.headers.get("host") != urlsplit(ORIGIN).netloc:
+            return JSONResponse({"detail": "Неверный адрес."}, status_code=403)
+        if request.method not in {"GET", "HEAD"}:
+            if request.headers.get("origin") != ORIGIN:
+                return JSONResponse({"detail": "Неверный источник."}, status_code=403)
+            length = request.headers.get("content-length", "")
+            if request.method == "POST" and (
+                not length.isdecimal() or len(length) > 5 or int(length) > 8192
+            ):
+                return JSONResponse(
+                    {"detail": "Проверь размер ответа."}, status_code=413
+                )
     resp = await call_next(request)
+    resp.headers["Referrer-Policy"] = "no-referrer"
+    resp.headers["X-Robots-Tag"] = "noindex, nofollow"
     resp.headers["Cache-Control"] = "no-store"
     resp.headers["Content-Security-Policy"] = (
         "default-src 'self'; frame-ancestors 'none'; base-uri 'none'"
     )
     resp.headers["X-Content-Type-Options"] = "nosniff"
     return resp
+
+
+@app.get("/healthz")
+def health():
+    with db() as conn:
+        conn.execute("SELECT 1 FROM learners LIMIT 1")
+    return {"ok": True}
 
 
 @app.get("/api/state")
@@ -122,14 +179,23 @@ def start(profile: Profile, request: Request, response: Response):
         "attempts": [],
     }
     with db() as conn:
+        if ORIGIN:
+            if conn.execute("SELECT count(*) FROM demo_sessions").fetchone()[0] >= 100:
+                raise HTTPException(
+                    429, "Сейчас слишком много участников. Попробуй позже."
+                )
+            conn.execute(
+                "INSERT INTO demo_sessions (id,expires) VALUES (?,?)",
+                (sid, int(time.time()) + 86400),
+            )
         conn.execute("INSERT INTO learners VALUES(?,0,?)", (sid, json.dumps(data)))
     response.set_cookie(
         COOKIE,
         sid,
         httponly=True,
         samesite="strict",
-        secure=request.url.scheme == "https",
-        max_age=7 * 86400,
+        secure=bool(ORIGIN) or request.url.scheme == "https",
+        max_age=86400 if ORIGIN else 7 * 86400,
     )
     return present(0, data)
 
@@ -188,10 +254,15 @@ def reply(message: Reply, request: Request):
     text = message.text.strip()
     if len(text) < 3:
         raise HTTPException(422, "Напиши ответ родителю.")
+    allow_inference(sid)
     try:
         submit(data, text)
     except ModelError as error:
         logging.getLogger(__name__).warning("assessment failed: %s", error.category)
+        if str(error) == "demo limit":
+            raise HTTPException(
+                429, "Дневной лимит ИИ для демо исчерпан. Оценка не выставлена."
+            ) from None
         if str(error) == "OpenRouter limit":
             detail = "Лимит резервной модели исчерпан."
         elif str(error).startswith("HTTP 503"):
@@ -208,6 +279,10 @@ def reply(message: Reply, request: Request):
 @app.delete("/api/state")
 def reset(request: Request, response: Response):
     with db() as conn:
+        if ORIGIN:
+            conn.execute(
+                "DELETE FROM demo_sessions WHERE id=?", (request.cookies.get(COOKIE),)
+            )
         conn.execute("DELETE FROM learners WHERE id=?", (request.cookies.get(COOKIE),))
     response.delete_cookie(COOKIE)
     return {"stage": "intro"}
@@ -220,9 +295,10 @@ class Question(BaseModel):
 
 @app.post("/api/question")
 def ask(question: Question, request: Request):
-    _, _, data = current(request, question.revision)
+    sid, _, data = current(request, question.revision)
     if data["stage"] != "lesson":
         raise HTTPException(409, "Вопросы доступны в уроке.")
+    allow_inference(sid)
     try:
         return answer(question.text, data["plan"][data["index"]])
     except ModelError:
