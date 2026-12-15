@@ -1,0 +1,26 @@
+[Unit]
+Description=Praktika jury demo
+After=network-online.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+StateDirectory=praktika
+StateDirectoryMode=0700
+WorkingDirectory=/opt/praktika
+EnvironmentFile=/etc/praktika/demo.conf
+Environment=PRAKTIKA_DB=/var/lib/praktika/demo.sqlite
+LoadCredential=provider.env:/etc/praktika/provider.env
+Environment=PRAKTIKA_ENV=%d/provider.env
+ExecStartPre=/usr/bin/test -n "${PRAKTIKA_ORIGIN}"
+ExecStart=/opt/praktika/.venv/bin/python -B -m uvicorn backend.app:app --host 127.0.0.1 --port 8037 --no-proxy-headers --no-access-log --limit-concurrency 16
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
