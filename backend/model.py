@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import time
 import sqlite3
 from contextlib import closing
@@ -15,7 +16,34 @@ FIELDS = ("OPENAI_BASE_URL", "OPENAI_API_KEY", "LLM_MODEL", "LLM_TIMEOUT_SECONDS
 
 
 class ModelError(Exception):
-    pass
+    @property
+    def category(self):
+        # Log only fixed labels, even if an adapter includes raw provider text.
+        label = str(self)
+        status = re.match(r"HTTP [45][0-9]{2}\b", label)
+        if status:
+            return status.group()
+        if label in {
+            "invalid assessment",
+            "invalid criteria",
+            "invalid extra",
+            "format",
+            "JSONDecodeError",
+            "ReadTimeout",
+            "ConnectTimeout",
+            "ConnectError",
+            "OpenRouter limit",
+            "budget unavailable",
+            "settings",
+            "endpoint",
+            "free models only",
+            "KeyError",
+            "IndexError",
+            "TypeError",
+            "AttributeError",
+        }:
+            return label
+        return "other"
 
 
 ROUTER = "https://openrouter.ai/api/v1"

@@ -1,6 +1,7 @@
 """One local service for the mentor API and static demo."""
 
 import json
+import logging
 import os
 import secrets
 import sqlite3
@@ -190,6 +191,7 @@ def reply(message: Reply, request: Request):
     try:
         submit(data, text)
     except ModelError as error:
+        logging.getLogger(__name__).warning("assessment failed: %s", error.category)
         if str(error) == "OpenRouter limit":
             detail = "Лимит резервной модели исчерпан."
         elif str(error).startswith("HTTP 503"):

@@ -111,7 +111,13 @@ class RouteTests(TestCase):
 
         task = self.begin()
         call.side_effect = ModelError("ReadTimeout")
-        self.assertEqual(self.reply(task, GOOD).status_code, 503)
+        with self.assertLogs("backend.app", level="WARNING") as logs:
+            self.assertEqual(self.reply(task, GOOD).status_code, 503)
+        self.assertEqual(
+            logs.output, ["WARNING:backend.app:assessment failed: ReadTimeout"]
+        )
+        self.assertEqual(ModelError("HTTP 429 private text").category, "HTTP 429")
+        self.assertEqual(ModelError("private text").category, "other")
         self.assertEqual(task, self.client.get("/api/state").json())
         call.side_effect = None
         call.return_value = response("missing", "", "missing", "")
