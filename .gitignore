@@ -1,0 +1,35 @@
+# Local configuration and private materials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+/private/
+/data/
+/uploads/
+*.sqlite*
+*.db
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Web
+node_modules/
+dist/
+build/
+.next/
+coverage/
+
+# Editors and temporary files
+.idea/
+.vscode/
+.DS_Store
+*.log
