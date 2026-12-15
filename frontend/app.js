@@ -20,7 +20,7 @@ async function run(action) {
   catch(e) { $('error').textContent=e.message }
   finally {controls.forEach(el => el.disabled=false)}
 }
-const modes = {initial:'Самостоятельно',guided:'С подсказкой',transfer:'Новая ситуация'}
+const modes = {initial:'Самостоятельно',guided:'С подсказкой',transfer:'Новая ситуация',recheck:'Повторная проверка'}
 const grades = {pass:'Верно',revise:'Нужно уточнить',unknown:'Без оценки'}
 const statuses = {ok:'Верно',wrong:'Ошибка',missing:'Не хватает детали',unclear:'Не удалось проверить'}
 function parentCard(t,text) {
@@ -31,8 +31,8 @@ function parentCard(t,text) {
 function practice(s) {
   const t=s.task
   const guided=t.kind==='guided'
-  return `<h1 class="long">${guided?'Уточни свой ответ':t.kind==='transfer'?'Попробуй без подсказки':'Разговор с родителем'}</h1>
-   <div class="case-meta">Ситуация ${t.number} из ${t.total} · Школьный тариф</div>
+  return `<h1 class="long">${guided?'Уточни свой ответ':['transfer','recheck'].includes(t.kind)?'Попробуй без подсказки':'Разговор с родителем'}</h1>
+   <div class="case-meta">${t.kind==="recheck"?"Повторная проверка":"Ситуация "+t.number+" из "+t.total} · Школьный тариф</div>
    ${parentCard(t,t.question)}
    ${guided?`<p class="follow">${safe(t.follow_up)}</p>
      <div class="panel"><strong>Совет наставника</strong>${t.tips.map(x=>`<p>${safe(x)}</p>`).join('')}</div>`:''}
@@ -41,7 +41,8 @@ function practice(s) {
       placeholder="Ответь так, как написал бы в рабочем чате…"></textarea>
     <small>Ответ проверит ИИ. Используй только вымышленные данные.</small>
     ${button('Отправить ответ')}
-    <div role="status" id="pending"></div></form>`
+    <div role="status" id="pending"></div></form>
+    ${t.kind==="recheck"?'<form class="leave"><button>Вернуться к итогам без ответа</button></form>':''}`
 }
 function feedback(a) {
   const evidence=a.feedback.map(c=>`<div class="claim ${c.status}">
@@ -69,17 +70,27 @@ function review(s) {
 }
 function results(s) {
   const mastered=s.skills.filter(x=>x.mastered).length
-  return `<h1 class="long">${safe(s.name)}, практика завершена</h1>
+  const first=s.skills.filter(x=>x.first_pass).length
+  const enriched=s.skills.every(x=>Array.isArray(x.focus))
+  return `<h1 class="long">${safe(s.name)}, итоги практики</h1>
     <div class="panel"><strong>Подтверждено навыков · ${mastered} из ${s.skills.length}</strong>
     <progress max="${s.skills.length}" value="${mastered}"></progress>
-    <small>Учитывается последний самостоятельный ответ по каждой теме.</small></div>
+    ${enriched?`<div class="trend"><span>С первой попытки <b>${first} из ${s.skills.length}</b></span><span>Сейчас <b>${mastered} из ${s.skills.length}</b></span></div>`:''}
+    <small>В зачёт идёт последний самостоятельный ответ по каждой теме.</small></div>
+    ${s.skills.filter(skill=>skill.focus?.length).map(skill=>`<div class="target">
+      <small>Следующая тренировка</small><h2>${safe(skill.title)}</h2>
+      ${skill.focus.map(tip=>`<p>${safe(tip)}</p>`).join('')}
+      <form><input type="hidden" name="recheck" value="${safe(skill.topic)}">${button('Повторить без подсказок')}</form>
+      </div>`).join('')}
+    <h2>История по темам</h2>
     ${s.skills.map(skill=>`<details class="skill"><summary>${safe(skill.title)} <span class="${skill.mastered?'mastered':'pending'}">${skill.mastered?'✓ Освоено':'Повторить'}</span></summary>
+      ${skill.fixed?.length?`<p class="gain">Теперь получается · ${safe(skill.fixed.join(' · '))}</p>`:''}
       <p>Самостоятельно верно · ${skill.passed} из ${skill.independent}</p>
       ${s.attempts.filter(x=>x.topic===skill.topic).map((a,i)=>`<details class="attempt">
         <summary>${i+1}. ${modes[a.kind]} · ${grades[a.grade]}</summary>
         <p>${safe(a.question)}</p><div class="reply">${safe(a.reply)}</div>${feedback(a)}</details>`).join('')}
     </details>`).join('')}
-    <p>${mastered===s.skills.length?'Все три навыка подтверждены без подсказок. Открой любую тему, чтобы посмотреть свои ответы.':'Открой темы с пометкой «Повторить». В истории найдёшь свои ответы и советы наставника.'}</p>`
+    <p>${mastered===s.skills.length?'Все три навыка подтверждены без подсказок. Открой любую тему, чтобы посмотреть свои ответы.':'Открой тему, чтобы сравнить ответы и советы наставника.'}</p>`
 }
 
 function screen(s) {
@@ -99,7 +110,8 @@ function screen(s) {
       <form id="quiz">${options('choice',s.quiz.choices)}${button(s.answers.length===2?'Узнать свой план':'Следующий вопрос')}</form>`
     case 'plan':
       return `<h1>${safe(s.name)}, твой план готов</h1>
-      <p>${s.plan.length?'Начнём с темы «'+safe(s.topics.find(t=>t.id===s.plan[0]).title)+'». Здесь в диагностике была ошибка. Знакомые темы пропустим.':'Ты верно ответил на все вопросы. Сразу перейдём к разговору с клиентом.'}</p>
+      <p>${s.plan.length?'Начнём с темы «'+safe(s.topics.find(t=>t.id===s.plan[0]).title)+'». Здесь в диагностике была ошибка. Знакомые уроки пропустим.':'Ты верно ответил на все вопросы. Сразу перейдём к разговору с клиентом.'}</p>
+      ${s.practice_order&&s.plan.length?'<p>Практика начнётся с тем, которые вызвали затруднения. Затем проверим остальные навыки в разговоре.</p>':''}
       ${s.topics.map(t=>`<div class="panel"><strong>${safe(t.title)}</strong><br><small>${s.plan.includes(t.id)?'Урок '+(1+s.plan.indexOf(t.id))+' · повторим':'✓ Подтверждено в диагностике'}</small></div>`).join('')}
       <form>${button(s.plan.length?'Перейти к уроку':'Начать практику')}</form>`
     case 'lesson':

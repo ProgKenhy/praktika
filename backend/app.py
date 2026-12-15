@@ -19,7 +19,7 @@ from pydantic import BaseModel, Field, StrictInt
 from .mentor import answer
 from .model import ModelError
 from .course import COURSE, LESSONS
-from .practice import task_for, submit, progress, next_case
+from .practice import ORDER, task_for, submit, progress, next_case
 
 ROOT = Path(__file__).resolve().parents[1]
 DB = Path(os.getenv("PRAKTIKA_DB", ROOT / "data" / "sessions.sqlite"))
@@ -206,6 +206,7 @@ Choice = Annotated[StrictInt, Field(ge=0, le=2)]
 class Move(BaseModel):
     revision: StrictInt
     choice: Choice | None = None
+    recheck: Literal["product", "process", "promise"] | None = None
 
 
 def current(request, revision):
@@ -218,6 +219,8 @@ def current(request, revision):
 @app.post("/api/next")
 def advance(move: Move, request: Request):
     sid, rev, data = current(request, move.revision)
+    if move.recheck and data["stage"] != "result":
+        raise HTTPException(409, "Повторение доступно после практики.")
     match data["stage"]:
         case "quiz":
             if move.choice is None:
@@ -227,6 +230,9 @@ def advance(move: Move, request: Request):
                 data["plan"] = [
                     u.id for u, a in zip(COURSE, data["answers"]) if u.correct != a
                 ]
+                data["practice_order"] = data["plan"] + [
+                    topic for topic in ORDER if topic not in data["plan"]
+                ]
                 data["stage"] = "plan"
         case "plan":
             data["stage"] = "lesson" if data["plan"] else "practice"
@@ -234,8 +240,21 @@ def advance(move: Move, request: Request):
             data["index"] += 1
             if data["index"] == len(data["plan"]):
                 data["stage"] = "practice"
+        case "result":
+            if not any(
+                s["topic"] == move.recheck and s["focus"] for s in progress(data)
+            ):
+                raise HTTPException(409, "Выбери тему, которую нужно повторить.")
+            data["recheck"] = move.recheck
+            data["stage"] = "practice"
+        case "practice" if data.get("recheck"):
+            data.pop("recheck")
+            data["stage"] = "result"
         case "review":
-            data["stage"] = "practice" if next_case(data) else "result"
+            following = next_case(data)
+            data["stage"] = "practice" if following else "result"
+            if following and following[1] == "recheck":
+                data["recheck"] = following[0]
         case _:
             raise HTTPException(409, "Недоступный переход.")
     return save(sid, rev, data)

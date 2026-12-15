@@ -128,3 +128,74 @@ class RouteTests(TestCase):
         call.return_value = response()
         self.assertEqual(self.reply(again, GOOD).json()["next"], "initial")
         self.assertEqual(self.advance()["task"]["topic"], "product")
+
+    def test_weak_topics_first(self):
+        self.route([0, 0, 1])
+        self.assertEqual(self.advance()["lesson"]["id"], "product")
+        self.assertEqual(self.advance()["lesson"]["id"], "promise")
+        practice = self.advance()
+        self.assertEqual(practice["practice_order"], ["product", "promise", "process"])
+        self.assertEqual(practice["task"]["topic"], "product")
+        self.assertEqual(practice["task"]["number"], 1)
+        self.assertEqual(
+            self.client.post(
+                "/api/next",
+                json={"revision": practice["revision"], "recheck": "process"},
+            ).status_code,
+            409,
+        )
+
+    @patch("backend.practice.complete")
+    def test_recheck_only_failed_skill(self, call):
+        from tests.test_practice import response, GOOD
+
+        task = self.begin()
+        for kind in ("initial", "guided", "transfer"):
+            self.assertEqual(task["task"]["kind"], kind)
+            call.return_value = (
+                response(second="missing", other="") if kind != "guided" else response()
+            )
+            text = "Передайте справку куратору" if kind != "guided" else GOOD
+            self.reply(task, text).raise_for_status()
+            task = self.advance()
+        for keys in [("retake", "reason"), ("slot", "navigation")]:
+            call.return_value = (
+                {"checks": {key: {"status": "ok", "quote": "пример"} for key in keys}},
+                {"ms": 8},
+            )
+            self.reply(task, "пример").raise_for_status()
+            task = self.advance()
+        self.assertEqual(task["stage"], "result")
+        self.assertIn("прокторинг", task["skills"][0]["focus"][0])
+
+        def retry(summary, topic="process"):
+            return self.client.post(
+                "/api/next", json={"revision": summary["revision"], "recheck": topic}
+            )
+
+        self.assertEqual(retry(task, "product").status_code, 409)
+        r = retry(task).json()
+        self.assertNotIn("tips", r["task"])
+        self.assertEqual(r, self.client.get("/api/state").json())
+        self.assertEqual(retry(task).status_code, 409)
+        self.assertEqual(self.advance()["attempts"], task["attempts"])
+        r = retry(self.client.get("/api/state").json()).json()
+        call.return_value = response("missing", "", "missing", "")
+        self.reply(r, "Не знаю").raise_for_status()
+        again = self.advance()
+        self.assertEqual(again["task"], r["task"])
+        call.return_value = response(second="missing", other="")
+        self.reply(again, "Передайте справку куратору").raise_for_status()
+        r2 = retry(self.advance()).json()
+        self.assertNotEqual(r2["task"]["question"], r["task"]["question"])
+        call.return_value = response()
+        self.reply(r2, GOOD).raise_for_status()
+        final = self.advance()
+        self.assertEqual(final["stage"], "result")
+        skill = final["skills"][0]
+        self.assertTrue(skill["mastered"])
+        self.assertEqual(skill["fixed"], ["Следующий шаг"])
+        self.assertFalse(skill["first_pass"])
+        self.assertEqual(skill["independent"], 4)
+        self.assertEqual(final["skills"][1:], task["skills"][1:])
+        self.assertEqual(retry(final).status_code, 409)

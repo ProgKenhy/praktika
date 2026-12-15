@@ -98,3 +98,14 @@ progress{width:100%;height:13px;accent-color:#35764a;display:block;margin:10px 0
   .company{line-height:1.25}
   .skill,.attempt{padding-block:4px}
 }
+.trend{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:18px 0;font-size:14px;color:var(--dim)}
+.trend span+span{border-left:1px solid #bdcebf;padding-left:16px}
+.trend b{display:block;color:var(--ink);font-size:21px}
+.target{margin:18px 0;padding:20px;border:1px solid #ecc998;border-radius:16px;background:#fff8ed}
+.target h2{margin:5px 0}
+.target p,.target form,.target button{margin:12px 0 0}
+.target small{color:#874416;font-weight:650}
+.leave{margin:8px 0 0;text-align:center}
+.leave button{min-height:44px;text-decoration:underline;color:var(--dim)}
+.gain{color:#235135;font-weight:650}
+@media(max-width:500px){.trend{font-size:13px}.target{padding:14px}}
