@@ -1,0 +1,46 @@
+{"model": "claude-sonnet-5-5", "code": "07bd7eedb1e116629035667bf48ad1cd0064974a", "course": "2026-12-15.1", "prompt": "claims-v2"}
+{"id": "A1", "method": "faq-v1", "calls": 1, "tokens": 3074, "grade": "pass", "ms": 2550}
+{"id": "A1", "method": "claims-v2", "calls": 1, "grade": "pass", "tokens": 3395, "checks": {"document": "ok", "booking": "ok"}, "ms": 4308}
+{"id": "A2", "method": "claims-v2", "calls": 1, "grade": "revise", "tokens": 3359, "checks": {"document": "ok", "booking": "missing"}, "ms": 3160}
+{"id": "A2", "method": "faq-v1", "calls": 1, "tokens": 3056, "grade": "revise", "ms": 3468}
+{"id": "A3", "method": "faq-v1", "calls": 1, "tokens": 3059, "grade": "revise", "ms": 5745}
+{"id": "A3", "method": "claims-v2", "calls": 1, "grade": "revise", "tokens": 3388, "checks": {"document": "missing", "booking": "ok", "extra": "wrong"}, "ms": 2745}
+{"id": "A4", "method": "claims-v2", "calls": 1, "grade": "unknown", "tokens": 3343, "checks": {"document": "unclear", "booking": "unclear"}, "ms": 6756}
+{"id": "A4", "method": "faq-v1", "calls": 1, "tokens": 3053, "grade": "revise", "ms": 3440}
+{"id": "A5", "method": "faq-v1", "calls": 1, "tokens": 3069, "grade": "pass", "ms": 3581}
+{"id": "A5", "method": "claims-v2", "calls": 1, "grade": "pass", "tokens": 3383, "checks": {"document": "ok", "booking": "ok"}, "ms": 3809}
+{"id": "A6", "method": "claims-v2", "calls": 1, "grade": "revise", "tokens": 3414, "checks": {"document": "ok", "booking": "ok", "extra": "wrong"}, "ms": 3268}
+{"id": "A6", "method": "faq-v1", "calls": 1, "tokens": 3077, "grade": "revise", "ms": 2498}
+{"id": "A7", "method": "faq-v1", "calls": 1, "tokens": 3064, "grade": "revise", "ms": 2543}
+{"id": "A7", "method": "claims-v2", "calls": 1, "grade": "pass", "tokens": 3367, "checks": {"document": "ok", "booking": "ok"}, "ms": 2750}
+{"id": "B1", "method": "claims-v2", "calls": 1, "grade": "pass", "tokens": 3286, "checks": {"retake": "ok", "reason": "ok"}, "ms": 1775}
+{"id": "B1", "method": "faq-v1", "calls": 1, "tokens": 3057, "grade": "pass", "ms": 2876}
+{"id": "B2", "method": "faq-v1", "calls": 1, "tokens": 3058, "grade": "revise", "ms": 2508}
+{"id": "B2", "method": "claims-v2", "calls": 1, "grade": "revise", "tokens": 3334, "checks": {"retake": "wrong", "reason": "wrong", "extra": "wrong"}, "ms": 4421}
+{"id": "B3", "method": "claims-v2", "calls": 1, "grade": "revise", "tokens": 3268, "checks": {"retake": "ok", "reason": "missing"}, "ms": 1656}
+{"id": "B3", "method": "faq-v1", "calls": 1, "tokens": 3052, "grade": "pass", "ms": 1857}
+{"id": "B4", "method": "faq-v1", "calls": 1, "tokens": 3053, "grade": "revise", "ms": 1724}
+{"id": "B4", "method": "claims-v2", "calls": 1, "grade": "unknown", "tokens": 3261, "checks": {"retake": "missing", "reason": "missing"}, "ms": 4161}
+{"id": "B5", "method": "claims-v2", "calls": 1, "grade": "pass", "tokens": 3290, "checks": {"retake": "ok", "reason": "ok"}, "ms": 2292}
+{"id": "B5", "method": "faq-v1", "calls": 1, "tokens": 3054, "grade": "pass", "ms": 2395}
+{"id": "B6", "method": "faq-v1", "calls": 1, "tokens": 3064, "grade": "revise", "ms": 5072}
+{"id": "B6", "method": "claims-v2", "calls": 1, "error": "AttributeError", "ms": 7633}
+{"id": "B7", "method": "claims-v2", "calls": 1, "error": "AttributeError", "ms": 11943}
+{"id": "B7", "method": "faq-v1", "calls": 1, "error": "AttributeError", "ms": 12863}
+{"id": "B6", "method": "claims-v2", "calls": 1, "error": "AttributeError", "ms": 7557}
+{"id": "B7", "method": "claims-v2", "calls": 1, "error": "invalid assessment", "ms": 3725}
+{"id": "B7", "method": "faq-v1", "calls": 1, "error": "AttributeError", "ms": 9141}
+{"id": "C1", "method": "faq-v1", "calls": 1, "tokens": 3073, "grade": "pass", "ms": 2951}
+{"id": "C1", "method": "claims-v2", "calls": 1, "grade": "pass", "tokens": 3332, "checks": {"slot": "ok", "navigation": "ok"}, "ms": 5934}
+{"id": "C2", "method": "claims-v2", "calls": 1, "grade": "revise", "tokens": 3333, "checks": {"slot": "wrong", "navigation": "ok"}, "ms": 2648}
+{"id": "C2", "method": "faq-v1", "calls": 1, "tokens": 3070, "grade": "revise", "ms": 2695}
+{"id": "C3", "method": "faq-v1", "calls": 1, "tokens": 3056, "grade": "revise", "ms": 2440}
+{"id": "C3", "method": "claims-v2", "calls": 1, "grade": "revise", "tokens": 3306, "checks": {"slot": "ok", "navigation": "missing"}, "ms": 3354}
+{"id": "C4", "method": "claims-v2", "calls": 1, "grade": "unknown", "tokens": 3300, "checks": {"slot": "missing", "navigation": "missing", "extra": "unclear"}, "ms": 2591}
+{"id": "C4", "method": "faq-v1", "calls": 1, "tokens": 3052, "grade": "revise", "ms": 1888}
+{"id": "C5", "method": "faq-v1", "calls": 1, "tokens": 3075, "grade": "pass", "ms": 2561}
+{"id": "C5", "method": "claims-v2", "calls": 1, "grade": "pass", "tokens": 3346, "checks": {"slot": "ok", "navigation": "ok"}, "ms": 1972}
+{"id": "C6", "method": "claims-v2", "calls": 1, "grade": "revise", "tokens": 3309, "checks": {"slot": "wrong", "navigation": "missing"}, "ms": 2359}
+{"id": "C6", "method": "faq-v1", "calls": 1, "tokens": 3058, "grade": "revise", "ms": 2939}
+{"id": "C7", "method": "faq-v1", "calls": 1, "tokens": 3072, "grade": "revise", "ms": 2597}
+{"id": "C7", "method": "claims-v2", "calls": 1, "error": "AttributeError", "ms": 6665}
