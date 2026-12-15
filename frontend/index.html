@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Практика · Наставник</title>
+<link rel="stylesheet" href="/style.css">
+<script defer src="/app.js"></script>
+</head>
+<body>
+<header><div class="brand"><svg width="35" height="35" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="#204839"/><path d="M8 26V11H28V26M18 11V26" stroke="#dcfda6" fill="none" stroke-width="4"/></svg>Практика</div><span class="company">Онлайн Гимназия №1</span><button id="restart" hidden>Начать заново</button></header>
+<main><aside>
+<div class="art"><svg viewBox="0 0 400 278" role="img" aria-label="Горная тропа ведёт к вершине с флагом">
+<defs><clipPath id="sky"><rect width="400" height="278" rx="20"/></clipPath></defs>
+<g clip-path="url(#sky)">
+<rect width="400" height="278" fill="#224c40"/><circle cx="269" cy="111" r="73" fill="#fadb97"/>
+<g fill="none" stroke="#92bb99" opacity=".4"><circle cx="269" cy="111" r="90"/><circle cx="269" cy="111" r="109"/><circle cx="269" cy="111" r="128"/></g>
+<path d="M0 166L87 100L192 186L316 120L400 137V280H0" fill="#61957a"/>
+<path d="M0 215Q84 134 136 153L233 100Q256 93 284 127L400 209V280H0" fill="#b9dd93"/>
+<path d="M0 180Q76 147 204 213Q313 252 400 180V278H0" fill="#488166"/>
+<path d="M0 237Q218 220 314 178Q375 148 400 168V278H0" fill="#123d32"/>
+<path d="M90 280C85 229 372 215 240 186S250 125 245 98C262 124 148 154 250 178S210 243 176 280" fill="#ffedc5"/>
+<path d="M245 99V49" stroke="#203e31" stroke-width="3"/><path d="M246 49Q265 40 286 56L275 61L282 72Q265 62 246 68" fill="#ef754e"/>
+<g fill="#e1ffae"><path d="M62 36l3 11 11 3-11 3-3 11-3-11-11-3 11-3z"/><circle cx="118" cy="69" r="2"/><circle cx="350" cy="27" r="2"/><circle cx="88" cy="29" r="2"/></g>
+<g fill="#102f27"><path id="pine" d="M26 233h36l-11-18h7l-10-19h5l-9-24-11 24h6l-12 19h8z"/><use href="#pine" x="30" y="12"/><use href="#pine" x="307" y="-25"/><use href="#pine" x="330" y="-4"/></g>
+</g></svg></div>
+<div class="track"><div class="eyebrow">Твой маршрут</div><ol id="track"></ol></div>
+</aside>
+<section><div class="eyebrow" id="step"></div><div id="view" aria-live="polite"></div><p role="alert" id="error"></p></section>
+</main>
+<footer><span>Практика &nbsp; / &nbsp; Space 2026</span><span>Адаптация · Отдел продаж</span></footer>
+</body></html>
