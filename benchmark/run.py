@@ -33,7 +33,7 @@ def measure(row, method):
                         "question": question,
                         "reply": reply,
                     },
-                    max_tokens=520,
+                    max_tokens=1536,
                 )
                 result["tokens"] = usage["tokens"]
                 if data.get("grade") not in ("pass", "revise", "unknown"):

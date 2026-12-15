@@ -43,6 +43,27 @@ class ProbeTests(TestCase):
             )
             post.assert_called_once()
 
+    def test_unusable_generation(self):
+        for reason, content, category in [
+            ("length", None, "truncated"),
+            ("max_tokens", "{}", "truncated"),
+            ("stop", None, "empty content"),
+        ]:
+            response = httpx.Response(
+                200,
+                request=httpx.Request("POST", "https://example.invalid"),
+                json={
+                    "choices": [
+                        {"finish_reason": reason, "message": {"content": content}}
+                    ]
+                },
+            )
+            with patch("backend.model.httpx.post", return_value=response) as post:
+                with self.assertRaises(ModelError) as err:
+                    complete("test", {})
+                self.assertEqual(err.exception.category, category)
+                post.assert_called_once()
+
     def test_sanitized_errors(self):
         for body in ["private", '{"error":{"code":"private"}}', '{"error":null}']:
             self.assertEqual(str(failure(httpx.Response(502, text=body))), "HTTP 502")

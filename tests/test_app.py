@@ -81,7 +81,7 @@ class RouteTests(TestCase):
         self.assertEqual(call.call_count, 1)
         self.assertEqual(result, self.client.get("/api/state").json())
         guided = self.advance()
-        self.assertEqual(len(guided["task"]["tips"]), 1)
+        self.assertEqual(len(guided["task"]["tips"]), 2)
         call.return_value = response()
         review = self.reply(guided, GOOD).json()
         self.assertFalse(review["skills"][0]["mastered"])

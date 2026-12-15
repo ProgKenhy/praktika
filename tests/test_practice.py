@@ -15,6 +15,9 @@ def response(
     return {
         "checks": {
             "document": {"status": first, "quote": quote},
+            "recipient": {"status": "ok", "quote": "куратору"}
+            if "куратору" in quote
+            else {"status": "missing", "quote": ""},
             "booking": {"status": second, "quote": other},
         }
     }, {"ms": 1}
@@ -28,7 +31,9 @@ class AssessmentTests(TestCase):
     def test_partial(self):
         r = self.grade(response("wrong", "Без справки можно"), MIXED)
         self.assertEqual(r["grade"], "revise")
-        self.assertEqual([x["status"] for x in r["feedback"]], ["wrong", "ok"])
+        self.assertEqual(
+            [x["status"] for x in r["feedback"]], ["wrong", "missing", "ok"]
+        )
         self.assertIn("Тренер", r["reaction"])
         self.assertEqual(r["sources"][0]["id"], "process")
 
@@ -49,3 +54,10 @@ class AssessmentTests(TestCase):
         for raw in [{"checks": {}}, {"checks": {"unknown": {}}}, {"score": 100}]:
             with self.assertRaises(ModelError):
                 self.grade((raw, {}))
+
+    def test_recipient_is_required(self):
+        reply = "Возьмите приказ. Запишитесь на прокторинг."
+        result = self.grade(response("ok", "Возьмите приказ"), reply)
+        self.assertEqual(result["grade"], "revise")
+        self.assertIn("кому", result["reaction"])
+        self.assertEqual(result["feedback"][1]["status"], "missing")

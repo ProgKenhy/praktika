@@ -1,0 +1,7 @@
+{"id": "A1", "method": "claims-v3", "calls": 1, "grade": "pass", "tokens": 3447, "checks": {"document": "ok", "recipient": "ok", "booking": "ok"}, "ms": 5582}
+{"id": "A2", "method": "claims-v3", "calls": 1, "grade": "revise", "tokens": 3416, "checks": {"document": "ok", "recipient": "ok", "booking": "missing"}, "ms": 3264}
+{"id": "A6", "method": "claims-v3", "calls": 1, "grade": "revise", "tokens": 3458, "checks": {"document": "ok", "recipient": "ok", "booking": "ok", "extra": "wrong"}, "ms": 3400}
+{"id": "A7", "method": "claims-v3", "calls": 1, "grade": "revise", "tokens": 3426, "checks": {"document": "ok", "recipient": "missing", "booking": "ok"}, "ms": 1987}
+{"id": "B6", "method": "claims-v3", "calls": 1, "grade": "revise", "tokens": 3331, "checks": {"retake": "wrong", "reason": "wrong", "extra": "wrong"}, "ms": 2901}
+{"id": "B7", "method": "claims-v3", "calls": 1, "grade": "unknown", "tokens": 3263, "checks": {"retake": "unclear", "reason": "unclear"}, "ms": 3528}
+{"id": "C7", "method": "claims-v3", "calls": 1, "grade": "revise", "tokens": 3337, "checks": {"slot": "missing", "navigation": "ok"}, "ms": 2851}

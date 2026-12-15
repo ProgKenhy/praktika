@@ -24,6 +24,8 @@ class ModelError(Exception):
         if status:
             return status.group()
         if label in {
+            "truncated",
+            "empty content",
             "invalid assessment",
             "invalid criteria",
             "invalid extra",
@@ -202,7 +204,13 @@ def complete(instruction, data, *, max_tokens=900):
             time.sleep(1.5)
         result.raise_for_status()
         body = result.json()
-        output = body["choices"][0]["message"]["content"].strip()
+        choice = body["choices"][0]
+        if choice.get("finish_reason") in ("length", "max_tokens"):
+            raise ModelError("truncated")
+        content = choice["message"].get("content")
+        if not isinstance(content, str) or not content.strip():
+            raise ModelError("empty content")
+        output = content.strip()
         if output.startswith("```"):
             output = output.split("\n", 1)[1].removesuffix("```").strip()
         obj = json.loads(output)
