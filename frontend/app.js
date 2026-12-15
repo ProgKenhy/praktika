@@ -28,14 +28,19 @@ function parentCard(t,text) {
     <strong>${safe(t.parent)}</strong><small>Виртуальный клиент</small>
     <p>${safe(text)}</p></div></div>`
 }
+function coachingTips(attempt) {
+  return evidenceGroups(attempt.feedback).flatMap(g=>g.tips)
+    .map(tip=>`<p>${safe(tip)}</p>`).join('')
+}
 function practice(s) {
   const t=s.task
   const guided=t.kind==='guided'
+  const previous=guided && s.attempts.findLast(a=>a.topic===t.topic && a.grade==='revise')
   return `<h1 class="long">${guided?'Уточни свой ответ':['transfer','recheck'].includes(t.kind)?'Попробуй без подсказки':'Разговор с родителем'}</h1>
    <div class="case-meta">${t.kind==="recheck"?"Повторная проверка":"Ситуация "+t.number+" из "+t.total} · Школьный тариф</div>
    ${parentCard(t,t.question)}
    ${guided?`<p class="follow">${safe(t.follow_up)}</p>
-     <div class="panel"><strong>Совет наставника</strong>${t.tips.map(x=>`<p>${safe(x)}</p>`).join('')}</div>`:''}
+     <div class="panel"><strong>Совет наставника</strong>${coachingTips(previous)}</div>`:''}
    <form id="reply"><label for="message">${guided?'Сформулируй полный ответ заново':'Твой ответ родителю'}</label>
     <textarea id="message" name="text" rows="4" required minlength="3" maxlength="1200"
       placeholder="Ответь так, как написал бы в рабочем чате…"></textarea>
@@ -45,10 +50,10 @@ function practice(s) {
     ${t.kind==="recheck"?'<form class="leave"><button>Вернуться к итогам без ответа</button></form>':''}`
 }
 function feedback(a) {
-  const evidence=a.feedback.map(c=>`<div class="claim ${c.status}">
-      <div><strong>${safe(c.label)}</strong><span>${statuses[c.status]}</span></div>
+  const evidence=evidenceGroups(a.feedback).map(c=>`<div class="claim ${c.status}">
+      <div><strong>${safe(c.labels.join(" · "))}</strong><span>${statuses[c.status]}</span></div>
       ${c.quote?`<blockquote>«${safe(c.quote)}»</blockquote>`:''}
-      ${c.status==='ok'?'':`<p>${safe(c.tip)}</p>`}</div>`).join('')
+      ${c.tips.map(tip=>`<p>${safe(tip)}</p>`).join('')}</div>`).join('')
   return `${a.grade==='unknown'?'<p>Недостаточно данных для оценки. Прогресс не изменился. Ответь конкретнее, опираясь на правила гимназии.</p>':evidence}
   <details><summary>На чём основан разбор</summary>
   ${a.sources.map(item=>`<p>${safe(item.rule)}</p>`).join('')}
@@ -62,9 +67,11 @@ function review(s) {
     s.next==='guided'?'Исправить ответ':s.next==='transfer'?'Проверить себя без подсказок':'Следующая ситуация'
   return `<h1 class="long">${grades[a.grade]}</h1>
     <small>Ситуация ${a.number} · ${modes[a.kind]}</small>
+    <details class="context"><summary>Вопрос клиента</summary><p>${safe(a.question)}</p></details>
     <div class="reply">${safe(a.reply)}</div>
     ${parentCard(a,a.reaction)}
     <h2>Разбор наставника</h2>${feedback(a)}
+    ${a.grade==='revise' && ['transfer','recheck'].includes(a.kind)?'<div class="panel">Эта тема остаётся в плане. Её можно повторить отдельно на экране итогов.</div>':''}
     ${s.next==='transfer'&&a.grade!=='unknown'?'<p>Теперь проверим этот навык в новой ситуации. В зачёт идёт самостоятельный ответ.</p>':''}
     <form>${button(next)}</form>`
 }
@@ -79,7 +86,7 @@ function results(s) {
     <small>В зачёт идёт последний самостоятельный ответ по каждой теме.</small></div>
     ${s.skills.filter(skill=>skill.focus?.length).map(skill=>`<div class="target">
       <small>Следующая тренировка</small><h2>${safe(skill.title)}</h2>
-      ${skill.focus.map(tip=>`<p>${safe(tip)}</p>`).join('')}
+      ${coachingTips(s.attempts.findLast(a=>a.topic===skill.topic && a.kind!=='guided' && a.grade==='revise'))}
       <form><input type="hidden" name="recheck" value="${safe(skill.topic)}">${button('Повторить без подсказок')}</form>
       </div>`).join('')}
     <h2>История по темам</h2>

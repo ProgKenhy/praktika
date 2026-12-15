@@ -22,7 +22,7 @@ def check(origin, live):
             raise RuntimeError("Storage unavailable")
         if "Практика" not in request("GET", "/").text:
             raise RuntimeError("Unexpected landing page")
-        for path in ("/app.js", "/style.css"):
+        for path in ("/app.js", "/evidence.js", "/style.css"):
             request("GET", path)
         if request("GET", "/api/state").json() != {"stage": "intro"}:
             raise RuntimeError("Expected a fresh session")
