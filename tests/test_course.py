@@ -24,3 +24,12 @@ class CourseTests(unittest.TestCase):
                 [u.id for u, a in zip(COURSE, answers, strict=True) if a != u.correct],
                 [target],
             )
+
+    def test_workshops(self):
+        from backend.course import WORKSHOP, reference
+
+        self.assertEqual(WORKSHOP.keys(), LESSONS.keys())
+        for topic, task in WORKSHOP.items():
+            self.assertIn(task["correct"], range(len(task["choices"])))
+            self.assertNotEqual(task["draft"], task["example"])
+            self.assertEqual(reference(topic)["rule"], LESSONS[topic].rule)

@@ -31,6 +31,8 @@ class RouteTests(TestCase):
             self.assertEqual(self.route(answers)["plan"], [target])
             lesson = self.client.post("/api/next", json={"revision": 3}).json()
             self.assertEqual(lesson["lesson"]["id"], target)
+            self.assertIn("workshop", lesson)
+            self.assertNotIn("handbook", lesson)
             self.assertEqual(self.client.get("/api/state").json(), lesson)
             self.assertEqual(
                 self.client.post("/api/next", json={"revision": 3}).status_code, 409
@@ -75,6 +77,15 @@ class RouteTests(TestCase):
 
         task = self.begin()
         self.assertNotIn("tips", task["task"])
+        self.assertNotIn("workshop", task)
+        self.assertNotIn("handbook", task)
+        self.assertEqual(
+            self.client.post(
+                "/api/question",
+                json={"revision": task["revision"], "text": "Как ответить?"},
+            ).status_code,
+            409,
+        )
         call.return_value = response("wrong", "Без справки можно")
         result = self.reply(task, MIXED).json()
         self.assertEqual(self.reply(task, MIXED).status_code, 409)
@@ -99,6 +110,16 @@ class RouteTests(TestCase):
             self.reply(task, "пример")
         summary = self.advance()
         self.assertEqual(summary["stage"], "result")
+        self.assertEqual(len(summary["handbook"]), 3)
+        with patch(
+            "backend.mentor.complete",
+            return_value=({"answer": "Куратору", "ids": ["process"]}, {}),
+        ):
+            answer = self.client.post(
+                "/api/question",
+                json={"revision": summary["revision"], "text": "Кому отдать приказ?"},
+            ).json()
+        self.assertEqual(answer["sources"][0]["id"], "process")
         self.assertTrue(all(x["mastered"] for x in summary["skills"]))
         self.assertEqual(summary, self.client.get("/api/state").json())
         self.client.delete("/api/state")

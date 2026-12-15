@@ -4,7 +4,7 @@ const steps = ['intro', 'quiz', 'plan', 'lesson', 'practice', 'result']
 const safe = value => String(value).replace(/[&<>"']/g, c => '&#'+c.charCodeAt(0)+';')
 const button = text => `<button class="primary">${text}</button>`
 const options = (key, items) => items.map((item, i) =>
-  `<label class="option"><input type="radio" name="${key}" value="${key==='choice'?i:safe(item)}" required>${safe(item)}</label>`).join('')
+  `<label class="option"><input type="radio" name="${key}" value="${key==='experience'?safe(item):i}" required>${safe(item)}</label>`).join('')
 let current
 async function api(path, body, method='POST') {
   const res = await fetch('/api/'+path, {method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
@@ -49,6 +49,42 @@ function practice(s) {
     <div role="status" id="pending"></div></form>
     ${t.kind==="recheck"?'<form class="leave"><button>Вернуться к итогам без ответа</button></form>':''}`
 }
+function faqLink(url) {
+  return `<div class="source"><a href="${safe(url)}" target="_blank" rel="noopener noreferrer">Открыть FAQ гимназии ↗</a>
+    <small>Учебный процесс → Формы организации урока → Контрольная работа. Прокторинг. (Школьный тариф)</small></div>`
+}
+function referenceCard(card,open=false) {
+  return `<details class="reference" ${open?'open':''}><summary>${safe(card.title)}</summary>
+    <p>${safe(card.rule)}</p><small>Школьный тариф · версия ${safe(card.version)}</small>
+    ${faqLink(card.url)}</details>`
+}
+function askMentor() {
+  return `<details><summary>Спросить наставника</summary><form id="ask">
+    <label for="question">Что хочешь уточнить?</label>
+    <input id="question" type="text" name="text" placeholder="Например, кому передать справку?" required minlength="3" maxlength="500">
+    <small>Текст вопроса получит ИИ. Не вводи личные данные.</small>
+    ${button('Задать вопрос')}</form><div id="answer" aria-live="polite"></div></details>`
+}
+function workshop(s) {
+  if(!s.workshop) return ''
+  const w=s.workshop
+  return `<details class="workshop" ${s.experience==='Впервые в продажах'?'open':''}>
+    <summary>Найди ошибку в ответе коллеги</summary>
+    <blockquote>«${safe(w.draft)}»</blockquote>
+    <fieldset><legend>Что стоит исправить?</legend>
+      ${options('workshop',w.choices)}
+    </fieldset>
+    <div id="explanation" aria-live="polite"><small>Разминка без оценки</small></div>
+  </details>`
+}
+function handbook(s) {
+  if(!s.handbook) return ''
+  return `<h2>Справочник менеджера</h2>
+    <p>Перед разговором с семьёй можно вернуться к правилам или задать вопрос. Оценки сохранятся.</p>
+    ${askMentor()}
+    ${s.handbook.map(card=>referenceCard(card)).join('')}`
+}
+
 function feedback(a) {
   const evidence=evidenceGroups(a.feedback).map(c=>`<div class="claim ${c.status}">
       <div><strong>${safe(c.labels.join(" · "))}</strong><span>${statuses[c.status]}</span></div>
@@ -57,7 +93,7 @@ function feedback(a) {
   return `${a.grade==='unknown'?'<p>Недостаточно данных для оценки. Прогресс не изменился. Ответь конкретнее, опираясь на правила гимназии.</p>':evidence}
   <details><summary>На чём основан разбор</summary>
   ${a.sources.map(item=>`<p>${safe(item.rule)}</p>`).join('')}
-  <a target="_blank" rel="noopener noreferrer" href="${safe(a.sources[0].url)}">FAQ гимназии · Контрольные работы ↗</a>
+  ${faqLink(a.sources[0].url)}
   <div class="meta">Правила ${safe(a.sources[0].version)} · ${safe(a.usage.model)} · ${(a.usage.ms/1000).toFixed(1)} с${Number.isInteger(a.usage.tokens)?' · '+a.usage.tokens+' токенов':''}</div>
   </details>`
 }
@@ -97,7 +133,8 @@ function results(s) {
         <summary>${i+1}. ${modes[a.kind]} · ${grades[a.grade]}</summary>
         <p>${safe(a.question)}</p><div class="reply">${safe(a.reply)}</div>${feedback(a)}</details>`).join('')}
     </details>`).join('')}
-    <p>${mastered===s.skills.length?'Все три навыка подтверждены без подсказок. Открой любую тему, чтобы посмотреть свои ответы.':'Открой тему, чтобы сравнить ответы и советы наставника.'}</p>`
+    <p>${mastered===s.skills.length?'Все три навыка подтверждены без подсказок. Открой любую тему, чтобы посмотреть свои ответы.':'Открой тему, чтобы сравнить ответы и советы наставника.'}</p>
+    ${handbook(s)}`
 }
 
 function screen(s) {
@@ -124,12 +161,9 @@ function screen(s) {
     case 'lesson':
       return `<h1>${safe(s.lesson.title)}</h1><small>Урок ${s.index+1} из ${s.plan.length} · Школьный тариф</small>
       <p>${safe(s.lesson.rule)}</p><div class="panel"><strong>Совет наставника</strong><p>${safe(s.lesson.tip)}</p></div>
-      <a href="${safe(s.lesson.source)}" target="_blank" rel="noopener noreferrer">FAQ гимназии · Контрольные работы ↗</a>
-      <details><summary>Спросить наставника</summary><form id="ask">
-      <label for="question">Что хочешь уточнить?</label>
-      <input id="question" type="text" name="text" placeholder="Например, кому передать справку?" required minlength="3" maxlength="500">
-      <small>Текст вопроса получит ИИ. Не вводи личные данные.</small>
-      ${button('Задать вопрос')}</form><div id="answer" aria-live="polite"></div></details>
+      ${workshop(s)}
+      ${askMentor()}
+      ${faqLink(s.lesson.source)}
       <form>${button(s.index+1===s.plan.length?'Начать практику':'Следующий урок')}</form>`
     case 'practice': return practice(s)
     case 'review': return review(s)
@@ -145,6 +179,13 @@ function render(s) {
   $('step').textContent='Шаг 0'+(i+1)+' / 06   ·   '+labels[i]
   $('view').innerHTML=screen(s)
   window.scrollTo(0,0)
+}
+$('view').onchange = e => {
+  if(e.target.name!=='workshop') return
+  const w=current.workshop
+  const correct=Number(e.target.value)===w.correct
+  $('explanation').innerHTML=`<strong>${correct?'Верно':'Давай разберём'}</strong>
+    <p>${safe(w.explanation)}</p><small>Пример ответа родителю</small><p>${safe(w.example)}</p>`
 }
 $('view').onsubmit = e => {
   e.preventDefault()
@@ -173,7 +214,7 @@ $('view').onsubmit = e => {
     run(async()=>{
       try {
         const a=await api('question',{revision:current.revision,text:payload.text})
-        target.innerHTML=`<div class="panel">${safe(a.text)}</div>`+a.sources.map(s=>`<details open><summary>${safe(s.title)}</summary><p>${safe(s.rule)}</p><a target="_blank" rel="noopener noreferrer" href="${safe(s.url)}">Открыть FAQ ↗</a></details>`).join('')
+        target.innerHTML=`<div class="panel">${safe(a.text)}</div>`+a.sources.map(card=>referenceCard(card,true)).join('')
       } catch(e) { target.textContent=''; throw e }
     })
     return

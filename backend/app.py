@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field, StrictInt
 
 from .mentor import answer
 from .model import ModelError
-from .course import COURSE, LESSONS
+from .course import COURSE, LESSONS, WORKSHOP, reference
 from .practice import ORDER, task_for, submit, progress, next_case
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -103,6 +103,11 @@ def present(rev, state):
             k: getattr(unit, k)
             for k in ("id", "title", "scope", "rule", "tip", "source", "version")
         }
+        view["workshop"] = WORKSHOP[unit.id]
+    if state["stage"] == "result":
+        view["handbook"] = [
+            reference(topic) for topic in state.get("practice_order", ORDER)
+        ]
     if state["stage"] == "practice":
         view["task"] = task_for(state)
     if state["stage"] == "review":
@@ -315,11 +320,12 @@ class Question(BaseModel):
 @app.post("/api/question")
 def ask(question: Question, request: Request):
     sid, _, data = current(request, question.revision)
-    if data["stage"] != "lesson":
-        raise HTTPException(409, "Вопросы доступны в уроке.")
+    if data["stage"] not in {"lesson", "result"}:
+        raise HTTPException(409, "Вопросы доступны в уроке и после практики.")
+    topic = data["plan"][data["index"]] if data["stage"] == "lesson" else None
     allow_inference(sid)
     try:
-        return answer(question.text, data["plan"][data["index"]])
+        return answer(question.text, topic)
     except ModelError:
         raise HTTPException(
             503,

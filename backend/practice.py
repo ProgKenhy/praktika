@@ -6,7 +6,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from .course import LESSONS, TASKS
+from .course import LESSONS, TASKS, reference
 from .model import ModelError, complete
 
 
@@ -212,10 +212,7 @@ def evaluate(topic, question, reply):
         "feedback": feedback,
         "reaction": reaction,
         "usage": usage,
-        "sources": [
-            {"id": x.id, "version": x.version, "rule": x.rule, "url": x.source}
-            for x in cards
-        ],
+        "sources": [reference(x.id) for x in cards],
         "prompt_version": PROMPT_VERSION,
     }
 
