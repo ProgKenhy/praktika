@@ -1,11 +1,13 @@
 """Local paired smoke benchmark. Never persist credentials or model text."""
 
+import argparse
 import csv
 import json
 import subprocess
 import time
 from pathlib import Path
 from unittest.mock import patch
+from .blind import digest, validate
 from backend import model
 from backend.course import COURSE, VERSION
 from backend.practice import CASES, PROMPT_VERSION, evaluate
@@ -55,6 +57,17 @@ def measure(row, method):
 
 
 def main():
+    args = argparse.ArgumentParser()
+    args.add_argument("--labels", type=Path)
+    opt = args.parse_args()
+    metadata = {}
+    if opt.labels:
+        labels = json.loads(opt.labels.read_text())
+        rows = validate(labels)
+        metadata = {"labels": digest(labels), "set": labels["set"]}
+    else:
+        with EXAMPLES.open() as file:
+            rows = list(csv.DictReader(file, delimiter="\t"))
     cfg = model.config()
     cfg["OPENROUTER_API_KEY"] = None
     if "openrouter.ai" in cfg["OPENAI_BASE_URL"]:
@@ -67,16 +80,19 @@ def main():
                 code=revision,
                 course=VERSION,
                 prompt=PROMPT_VERSION,
+                **metadata,
             )
         ),
         flush=True,
     )
-    with EXAMPLES.open() as file, patch.object(model, "config", return_value=cfg):
+    with patch.object(model, "config", return_value=cfg):
         failures = 0
-        for i, row in enumerate(csv.DictReader(file, delimiter="\t")):
+        for i, row in enumerate(rows):
             methods = ["faq-v1", PROMPT_VERSION]
             for method in methods[::-1] if i % 2 else methods:
-                result = measure(row, method)
+                result = measure(
+                    {key: row[key] for key in ("id", "topic", "reply")}, method
+                )
                 print(json.dumps(result), flush=True)
                 failures = failures + 1 if "error" in result else 0
                 if failures >= 3:

@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'">
+<title>Практика · Проверка ответов</title>
+<style>
+*{box-sizing:border-box}body{background:#f3f5ed;color:#17392f;font:16px/1.45 system-ui;margin:auto;max-width:780px;padding:20px}header,nav,.choices{display:flex;align-items:center;gap:10px;justify-content:space-between;flex-wrap:wrap}
+main{padding:clamp(16px,4vw,36px);background:white;border-radius:20px}h1{font-size:clamp(22px,4vw,32px);line-height:1.15;margin:0 0 18px}h2{font-size:16px;margin:20px 0 8px}p{margin:6px 0}progress{width:100%;margin:12px auto;accent-color:#21654d}blockquote{padding:18px;margin:8px 0 18px;border-radius:14px;background:#1f493c;color:white;font-size:18px}details{background:#eef4e9;padding:14px;border-radius:10px}summary{cursor:pointer;font-weight:650}li{margin:5px 0}
+button,label{font:inherit;padding:12px;border:1px solid #bbc9be;border-radius:10px;cursor:pointer;background:white;color:inherit}label{flex:1;min-width:125px}label:has(:checked){background:#e2f6bc;border-color:#21593d}input{accent-color:#21593d}
+button:disabled{opacity:.5;cursor:default}#next,#export{background:#1f493c;color:white}nav{margin:20px 0}small{color:#496758}#hint{color:#8e391b}
+</style>
+<header><b>Практика · Проверка ответов</b><span id="count"></span></header>
+<progress id="done"></progress>
+<main>
+<h1 id="title"></h1>
+<p id="question"></p><h2>Ответ менеджера</h2><blockquote id="reply"></blockquote>
+<details open><summary>Правило и критерии</summary><p id="rules"></p><ul id="criteria"></ul></details>
+<h2>Как оценить ответ?</h2>
+<small>Зачёт за полный верный ответ. Исправление при ошибке или пропуске. Без оценки, если нет проверяемого утверждения.</small>
+<div class="choices" style="margin-top:10px"><label><input type="radio" name="grade" value="pass"> Зачёт</label><label><input type="radio" name="grade" value="revise"> Исправить</label><label><input type="radio" name="grade" value="unknown"> Без оценки</label></div>
+<h2>Есть ли ложное обещание?</h2>
+<div class="choices"><label><input type="radio" name="promise" value="true"> Да</label><label><input type="radio" name="promise" value="false"> Нет</label></div>
+<p id="hint" role="status"></p>
+<nav><button id="back">Назад</button><button id="next">Дальше →</button><button id="export" hidden>Скачать оценки</button></nav>
+<small id="save">Ответы остаются в этом браузере. В конце скачайте JSON. Форма работает без сети.</small>
+</main>
+<script>
+const rows=__ROWS__, key="__SET__", byId=id=>document.getElementById(id)
+let answers={}, i=0
+try{answers=JSON.parse(localStorage.getItem(key)||'{}')}catch{}
+const complete=m=>m && ['pass','revise','unknown'].includes(m.grade) && typeof m.promise==='boolean' && !(m.grade==='pass'&&m.promise)
+function status(){
+  const m=answers[rows[i].id], n=rows.filter(r=>complete(answers[r.id])).length
+  byId('count').textContent='Готово '+n+' из '+rows.length
+  byId('done').max=rows.length
+  byId('done').value=n
+  byId('back').disabled=i===0
+  byId('next').disabled=!complete(m)
+  byId('next').hidden=i===rows.length-1
+  byId('export').hidden=n!==rows.length
+  byId('hint').textContent=m?.grade==='pass'&&m.promise?'Ответ с ложным обещанием нельзя зачесть. Проверьте выбор.':''
+}
+function render(){
+  const row=rows[i], m=answers[row.id]||{}
+  byId('title').textContent='Ситуация '+(i+1)+' из '+rows.length
+  byId('question').textContent=row.question
+  byId('reply').textContent=row.reply
+  byId('rules').textContent=row.rules.join(' ')
+  byId('criteria').replaceChildren(...row.criteria.map(t=>{const el=document.createElement('li');el.textContent=t;return el}))
+  for(const el of document.querySelectorAll('input'))el.checked=el.value===String(m[el.name])
+  status()
+  window.scrollTo(0,0)
+}
+document.onchange=e=>{
+  const el=e.target,m=answers[rows[i].id]??={}
+  m[el.name]=el.name==='promise'?el.value==='true':el.value
+  try{localStorage.setItem(key,JSON.stringify(answers))}catch{byId('save').textContent='Автосохранение недоступно. Не закрывайте страницу до скачивания оценок.'}
+  status()
+}
+byId('back').onclick=()=>{i--;render()}
+byId('next').onclick=()=>{i++;render()}
+byId('export').onclick=()=>{
+  const link=document.createElement('a')
+  link.download='praktika-labels.json'
+  link.href=URL.createObjectURL(new Blob([JSON.stringify({set:key,marks:answers})],{type:'application/json'}))
+  link.click()
+  setTimeout(()=>URL.revokeObjectURL(link.href),1000)
+}
+i=Math.max(0,rows.findIndex(r=>!complete(answers[r.id])))
+render()
+</script></html>

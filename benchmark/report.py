@@ -7,14 +7,32 @@ from pathlib import Path
 from statistics import median, mean
 
 
-def report(path):
+def report(path, labels_path=None):
     head, *records = [json.loads(s) for s in path.read_text().splitlines()]
-    with path.with_name("examples.tsv").open() as src:
-        examples = {r["id"]: r for r in csv.DictReader(src, delimiter="\t")}
-    print("# Пробная проверка оценки · 15 декабря 2026\n")
-    print(
-        f"Модель `{head['model']}`, правила `{head['course']}`, код `{head['code'][:7]}`. Синтетические ответы и ожидаемые оценки подготовил Codex до прогона. Это проверка реализации. Для A9 нужна независимая человеческая разметка.\n"
-    )
+    if "labels" in head:
+        from .blind import digest, validate
+
+        if not labels_path:
+            raise ValueError("Укажите файл разметки вторым аргументом")
+        labels = json.loads(labels_path.read_text())
+        if digest(labels) != head["labels"] or labels["set"] != head["set"]:
+            raise ValueError("Разметка отличается от исходной")
+        examples = {r["id"]: r for r in validate(labels)}
+        if {r["id"] for r in records} - examples.keys():
+            raise ValueError("В результатах посторонние примеры")
+        print("# Оценивание по внешней разметке\n")
+        print(
+            f"Модель `{head['model']}`, правила `{head['course']}`, код `{head['code'][:7]}`. Синтетические ответы. Сверка с файлом разметки `{head['labels'][:12]}`. Авторство разметки проверяется отдельно.\n"
+        )
+    else:
+        if labels_path:
+            raise ValueError("Этот прогон не использовал внешнюю разметку")
+        with Path(__file__).with_name("examples.tsv").open() as src:
+            examples = {r["id"]: r for r in csv.DictReader(src, delimiter="\t")}
+        print("# Пробная проверка оценки · 15 декабря 2026\n")
+        print(
+            f"Модель `{head['model']}`, правила `{head['course']}`, код `{head['code'][:7]}`. Синтетические ответы и ожидаемые оценки подготовил Codex до прогона. Это проверка реализации. Для A9 нужна независимая человеческая разметка.\n"
+        )
     print(
         "Один и тот же вопрос и ответ оценивались по трём карточкам FAQ и по критериям конкретного задания. Учитывается первая отправка каждой пары «пример, метод». Сбой входит в общий знаменатель. При расчёте задержки и среднего расхода учитываются только успешные ответы с доступными данными.\n"
     )
@@ -57,4 +75,4 @@ def report(path):
 
 
 if __name__ == "__main__":
-    report(Path(sys.argv[1]))
+    report(Path(sys.argv[1]), Path(sys.argv[2]) if len(sys.argv) > 2 else None)
