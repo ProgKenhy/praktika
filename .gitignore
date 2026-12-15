@@ -33,3 +33,7 @@ coverage/
 .vscode/
 .DS_Store
 *.log
+
+# Local editor backups
+*.kate-swp
+.env*~

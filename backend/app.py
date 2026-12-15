@@ -14,7 +14,8 @@ from pydantic import BaseModel, Field, StrictInt
 
 from .mentor import answer
 from .model import ModelError
-from .course import COURSE, LESSONS, TASKS
+from .course import COURSE, LESSONS
+from .practice import task_for, submit, progress, next_case
 
 ROOT = Path(__file__).resolve().parents[1]
 DB = Path(os.getenv("PRAKTIKA_DB", ROOT / "data" / "sessions.sqlite"))
@@ -67,7 +68,12 @@ def present(rev, state):
             for k in ("id", "title", "scope", "rule", "tip", "source", "version")
         }
     if state["stage"] == "practice":
-        view["task"] = TASKS[len(state["attempts"])][0]
+        view["task"] = task_for(state)
+    if state["stage"] == "review":
+        following = next_case(state)
+        view["next"] = following[1] if following else "result"
+    if state["stage"] in {"review", "result"}:
+        view["skills"] = progress(state)
     return view
 
 
@@ -161,8 +167,39 @@ def advance(move: Move, request: Request):
             data["index"] += 1
             if data["index"] == len(data["plan"]):
                 data["stage"] = "practice"
+        case "review":
+            data["stage"] = "practice" if next_case(data) else "result"
         case _:
             raise HTTPException(409, "Недоступный переход.")
+    return save(sid, rev, data)
+
+
+class Reply(BaseModel):
+    revision: StrictInt
+    text: str = Field(min_length=3, max_length=1200)
+
+
+@app.post("/api/reply")
+def reply(message: Reply, request: Request):
+    sid, rev, data = current(request, message.revision)
+    if data["stage"] != "practice":
+        raise HTTPException(409, "Сначала перейди к практике.")
+    text = message.text.strip()
+    if len(text) < 3:
+        raise HTTPException(422, "Напиши ответ родителю.")
+    try:
+        submit(data, text)
+    except ModelError as error:
+        if str(error) == "OpenRouter limit":
+            detail = "Лимит резервной модели исчерпан."
+        elif str(error).startswith("HTTP 503"):
+            detail = "Сервис ИИ временно перегружен."
+        else:
+            detail = "Не получилось проверить ответ."
+        raise HTTPException(
+            503,
+            detail + " Оценка не выставлена. Текст остался в форме, попробуй ещё раз.",
+        ) from None
     return save(sid, rev, data)
 
 

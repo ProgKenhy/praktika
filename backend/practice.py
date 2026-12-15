@@ -169,3 +169,69 @@ def evaluate(topic, question, reply):
         ],
         "prompt_version": PROMPT_VERSION,
     }
+
+
+def next_case(state):
+    """Choose one focus at a time. Never use assisted work as proof of mastery."""
+    history = state["attempts"]
+    if not history:
+        return ORDER[0], "initial"
+    last = history[-1]
+    topic, kind = last["topic"], last["kind"]
+    if last["grade"] == "unknown":
+        return topic, kind
+    if kind == "initial" and last["grade"] == "revise":
+        return topic, "guided"
+    if kind == "guided":
+        return topic, "transfer"
+    index = ORDER.index(topic) + 1
+    return (ORDER[index], "initial") if index < len(ORDER) else None
+
+
+def task_for(state):
+    topic, kind = next_case(state)
+    case = CASES[topic]
+    task = {
+        "topic": topic,
+        "kind": kind,
+        "parent": case.parent,
+        "number": ORDER.index(topic) + 1,
+        "total": len(ORDER),
+    }
+    task["question"] = case.transfer if kind == "transfer" else case.question
+    if kind == "guided":
+        previous = next(
+            a
+            for a in reversed(state["attempts"])
+            if a["topic"] == topic and a["grade"] == "revise"
+        )
+        task["follow_up"] = previous["reaction"]
+        task["tips"] = [x["tip"] for x in previous["feedback"] if x["status"] != "ok"]
+    return task
+
+
+def submit(state, reply):
+    task = task_for(state)
+    result = evaluate(task["topic"], task["question"], reply)
+    state["attempts"].append({**task, **result, "reply": reply})
+    state["stage"] = "review"
+
+
+def progress(state):
+    result = []
+    for topic in ORDER:
+        history = [a for a in state["attempts"] if a["topic"] == topic]
+        independent = [
+            a for a in history if a["kind"] != "guided" and a["grade"] != "unknown"
+        ]
+        result.append(
+            {
+                "topic": topic,
+                "title": LESSONS[topic].title,
+                "count": len(history),
+                "passed": sum(a["grade"] == "pass" for a in independent),
+                "independent": len(independent),
+                "mastered": bool(independent and independent[-1]["grade"] == "pass"),
+            }
+        )
+    return result
