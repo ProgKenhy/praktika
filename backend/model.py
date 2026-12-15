@@ -3,6 +3,8 @@
 import json
 import os
 import time
+import sqlite3
+from contextlib import closing
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -16,10 +18,33 @@ class ModelError(Exception):
     pass
 
 
+ROUTER = "https://openrouter.ai/api/v1"
+BUDGET = Path(__file__).resolve().parents[1] / "data" / "openrouter.sqlite"
+
+
+def reserve_request():
+    """Atomic rolling limit across processes. Even failed requests consume a slot."""
+    try:
+        BUDGET.parent.mkdir(exist_ok=True, parents=True)
+        with closing(sqlite3.connect(BUDGET)) as conn, conn:
+            conn.execute("BEGIN IMMEDIATE")
+            conn.execute("CREATE TABLE IF NOT EXISTS calls (at REAL NOT NULL)")
+            now = time.time()
+            conn.execute("DELETE FROM calls WHERE at<=?", (now - 86400,))
+            if conn.execute("SELECT COUNT(*) FROM calls").fetchone()[0] >= 50:
+                raise ModelError("OpenRouter limit")
+            conn.execute("INSERT INTO calls VALUES (?)", (now,))
+    except (sqlite3.Error, OSError):
+        raise ModelError("budget unavailable") from None
+
+
 def config():
     path = Path(os.environ.get("PRAKTIKA_ENV", ".env")).expanduser()
     values = dotenv_values(path, interpolate=False) if path.is_file() else {}
     cfg = {key: values.get(key) if path.is_file() else os.getenv(key) for key in FIELDS}
+    cfg["OPENROUTER_API_KEY"] = os.getenv("OPENROUTER_API_KEY") or values.get(
+        "OPENROUTER_API_KEY"
+    )
     if os.getenv("PRAKTIKA_PROFILE") == "eval":
         for field, suffix in zip(FIELDS[:3], ("BASE_URL", "API_KEY", "MODEL")):
             cfg[field] = values.get("EVAL_LLM_" + suffix)
@@ -100,17 +125,30 @@ def complete(instruction, data, *, max_tokens=900):
     }
     start = time.monotonic()
     try:
+        fallback_key = cfg.get("OPENROUTER_API_KEY")
+        endpoint = cfg["OPENAI_BASE_URL"].rstrip("/")
+        key = cfg["OPENAI_API_KEY"]
         for attempt in range(2):
+            if urlsplit(endpoint).hostname == "openrouter.ai":
+                if not payload["model"].endswith(":free"):
+                    raise ModelError("free models only")
+                reserve_request()
             result = httpx.post(
-                cfg["OPENAI_BASE_URL"].rstrip("/") + "/chat/completions",
-                headers={"Authorization": "Bearer " + cfg["OPENAI_API_KEY"]},
+                endpoint + "/chat/completions",
+                headers={"Authorization": "Bearer " + key},
                 json=payload,
                 timeout=min(float(cfg["LLM_TIMEOUT_SECONDS"] or 30), 45),
                 trust_env=False,
             )
             if attempt or result.status_code != 503 or "Retry-After" in result.headers:
                 break
-            if str(failure(result)) not in {
+            error = str(failure(result))
+            if fallback_key and endpoint != ROUTER and "retryable=False" not in error:
+                key = fallback_key
+                endpoint = ROUTER
+                payload = {**payload, "model": "google/gemma-4-31b-it:free"}
+                continue
+            if error not in {
                 "HTTP 503 overloaded_error",
                 "HTTP 503 overloaded_error retryable=True",
             }:
@@ -125,6 +163,7 @@ def complete(instruction, data, *, max_tokens=900):
         if not isinstance(obj, dict):
             raise ModelError("format")
         return obj, {
+            "model": payload["model"],
             "requests": attempt + 1,
             "ms": round((time.monotonic() - start) * 1000),
             "tokens": (body.get("usage") or {}).get("total_tokens"),
@@ -167,7 +206,7 @@ if __name__ == "__main__":
         )
         if answer.get("ok") is not True:
             raise ModelError("unexpected answer")
-        print("OK", config()["LLM_MODEL"], usage)
+        print("OK", usage)
     except ModelError as error:
         raise SystemExit(
             f"POST /chat/completions {error} ({time.monotonic() - started:.2f}s)"

@@ -73,3 +73,36 @@ class ProbeTests(TestCase):
                 complete("test", {})
             self.assertEqual(post.call_count, 2)
             sleep.assert_called_once()
+
+    def test_budget_and_fallback(self):
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from backend.model import reserve_request, config
+
+        request = httpx.Request("POST", "https://example.invalid")
+        outage = httpx.Response(
+            503, request=request, json={"error": {"code": "overloaded_error"}}
+        )
+        ok = httpx.Response(
+            200, request=request, json={"choices": [{"message": {"content": "{}"}}]}
+        )
+        config()["OPENROUTER_API_KEY"] = "test-secondary"
+        with (
+            TemporaryDirectory() as tmp,
+            patch("backend.model.BUDGET", Path(tmp) / "limit.sqlite"),
+            patch("backend.model.httpx.post", side_effect=[outage, ok]) as post,
+        ):
+            _, usage = complete("test", {})
+            first, second = post.call_args_list
+            self.assertEqual(first.kwargs["headers"]["Authorization"], "Bearer private")
+            self.assertEqual(
+                second.kwargs["headers"]["Authorization"], "Bearer test-secondary"
+            )
+            self.assertEqual(
+                second.args[0], "https://openrouter.ai/api/v1/chat/completions"
+            )
+            self.assertTrue(usage["model"].endswith(":free"))
+            for _ in range(49):
+                reserve_request()
+            with self.assertRaises(ModelError):
+                reserve_request()
