@@ -42,6 +42,7 @@ def config():
 def failure(response):
     # Never include raw provider messages, request URLs or headers in errors.
     known = {
+        "overloaded_error",
         "service_unavailable",
         "invalid_api_key",
         "key_limit_exceeded",
@@ -99,13 +100,22 @@ def complete(instruction, data, *, max_tokens=900):
     }
     start = time.monotonic()
     try:
-        result = httpx.post(
-            cfg["OPENAI_BASE_URL"].rstrip("/") + "/chat/completions",
-            headers={"Authorization": "Bearer " + cfg["OPENAI_API_KEY"]},
-            json=payload,
-            timeout=min(float(cfg["LLM_TIMEOUT_SECONDS"] or 30), 45),
-            trust_env=False,
-        )
+        for attempt in range(2):
+            result = httpx.post(
+                cfg["OPENAI_BASE_URL"].rstrip("/") + "/chat/completions",
+                headers={"Authorization": "Bearer " + cfg["OPENAI_API_KEY"]},
+                json=payload,
+                timeout=min(float(cfg["LLM_TIMEOUT_SECONDS"] or 30), 45),
+                trust_env=False,
+            )
+            if attempt or result.status_code != 503 or "Retry-After" in result.headers:
+                break
+            if str(failure(result)) not in {
+                "HTTP 503 overloaded_error",
+                "HTTP 503 overloaded_error retryable=True",
+            }:
+                break
+            time.sleep(1.5)
         result.raise_for_status()
         body = result.json()
         output = body["choices"][0]["message"]["content"].strip()
@@ -115,6 +125,7 @@ def complete(instruction, data, *, max_tokens=900):
         if not isinstance(obj, dict):
             raise ModelError("format")
         return obj, {
+            "requests": attempt + 1,
             "ms": round((time.monotonic() - start) * 1000),
             "tokens": (body.get("usage") or {}).get("total_tokens"),
         }

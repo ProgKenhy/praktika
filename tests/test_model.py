@@ -60,3 +60,16 @@ class ProbeTests(TestCase):
             answer, usage = complete("test", {})
             self.assertTrue(answer["ok"])
             self.assertEqual(usage["tokens"], 12)
+
+    @patch("backend.model.time.sleep")
+    def test_overload_bounded(self, sleep):
+        response = httpx.Response(
+            503,
+            request=httpx.Request("POST", "https://example.invalid"),
+            json={"error": {"code": "overloaded_error"}},
+        )
+        with patch("backend.model.httpx.post", return_value=response) as post:
+            with self.assertRaises(ModelError):
+                complete("test", {})
+            self.assertEqual(post.call_count, 2)
+            sleep.assert_called_once()

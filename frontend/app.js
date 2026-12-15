@@ -43,6 +43,11 @@ function screen(s) {
       return `<h1>${safe(s.lesson.title)}</h1><small>Урок ${s.index+1} из ${s.plan.length} · Школьный тариф</small>
       <p>${safe(s.lesson.rule)}</p><div class="panel"><strong>Совет наставника</strong><p>${safe(s.lesson.tip)}</p></div>
       <a href="${safe(s.lesson.source)}" target="_blank" rel="noopener noreferrer">FAQ гимназии · Контрольные работы ↗</a>
+      <details><summary>Спросить наставника</summary><form id="ask">
+      <label for="question">Что хочешь уточнить?</label>
+      <input id="question" type="text" name="text" placeholder="Например, кому передать справку?" required minlength="3" maxlength="500">
+      <small>Текст вопроса получит ИИ. Не вводи личные данные.</small>
+      ${button('Задать вопрос')}</form><div id="answer" aria-live="polite"></div></details>
       <form>${button(s.index+1===s.plan.length?'Начать практику':'Следующий урок')}</form>`
     case 'practice':
       return `<h1>Первый разговор</h1><div class="panel"><strong>Родитель ученика</strong><p>${safe(s.task)}</p></div><p>Подготовь ответ своими словами. Проверка ответа пока в разработке.</p>`
@@ -62,6 +67,17 @@ $('view').onsubmit = e => {
   e.preventDefault()
   const form=e.target
   const payload=Object.fromEntries(new FormData(form))
+  if(form.id==='ask') {
+    const target=$('answer')
+    target.textContent='Ищу в материалах гимназии…'
+    run(async()=>{
+      try {
+        const a=await api('question',{revision:current.revision,text:payload.text})
+        target.innerHTML=`<div class="panel">${safe(a.text)}</div>`+a.sources.map(s=>`<details open><summary>${safe(s.title)}</summary><p>${safe(s.rule)}</p><a target="_blank" rel="noopener noreferrer" href="${safe(s.url)}">Открыть FAQ ↗</a></details>`).join('')
+      } catch(e) { target.textContent=''; throw e }
+    })
+    return
+  }
   if(form.id==='quiz') payload.choice=Number(payload.choice)
   run(async()=>render(await (form.id==='start'?api('start',payload):api('next',{...payload,revision:current.revision}))))
 }

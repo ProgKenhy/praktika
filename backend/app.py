@@ -12,6 +12,8 @@ from fastapi import FastAPI, Request, Response, HTTPException
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StrictInt
 
+from .mentor import answer
+from .model import ModelError
 from .course import COURSE, LESSONS, TASKS
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -170,6 +172,25 @@ def reset(request: Request, response: Response):
         conn.execute("DELETE FROM learners WHERE id=?", (request.cookies.get(COOKIE),))
     response.delete_cookie(COOKIE)
     return {"stage": "intro"}
+
+
+class Question(BaseModel):
+    revision: StrictInt
+    text: str = Field(min_length=3, max_length=500)
+
+
+@app.post("/api/question")
+def ask(question: Question, request: Request):
+    _, _, data = current(request, question.revision)
+    if data["stage"] != "lesson":
+        raise HTTPException(409, "Вопросы доступны в уроке.")
+    try:
+        return answer(question.text, data["plan"][data["index"]])
+    except ModelError:
+        raise HTTPException(
+            503,
+            "Не удалось получить подтверждённый ответ. Попробуй ещё раз или открой FAQ.",
+        ) from None
 
 
 app.mount("/", StaticFiles(directory=ROOT / "frontend", html=True))
