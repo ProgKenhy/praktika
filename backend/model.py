@@ -19,6 +19,7 @@ class ModelError(Exception):
 
 
 ROUTER = "https://openrouter.ai/api/v1"
+FREE_MODEL = "nvidia/nemotron-3.5-super-vl:free"
 BUDGET = Path(__file__).resolve().parents[1] / "data" / "openrouter.sqlite"
 
 
@@ -45,6 +46,12 @@ def config():
     cfg["OPENROUTER_API_KEY"] = os.getenv("OPENROUTER_API_KEY") or values.get(
         "OPENROUTER_API_KEY"
     )
+    if os.getenv("PRAKTIKA_PROFILE") == "openrouter":
+        cfg.update(
+            OPENAI_BASE_URL=ROUTER,
+            OPENAI_API_KEY=cfg["OPENROUTER_API_KEY"],
+            LLM_MODEL=FREE_MODEL,
+        )
     if os.getenv("PRAKTIKA_PROFILE") == "eval":
         for field, suffix in zip(FIELDS[:3], ("BASE_URL", "API_KEY", "MODEL")):
             cfg[field] = values.get("EVAL_LLM_" + suffix)
@@ -132,6 +139,12 @@ def complete(instruction, data, *, max_tokens=900):
             if urlsplit(endpoint).hostname == "openrouter.ai":
                 if not payload["model"].endswith(":free"):
                     raise ModelError("free models only")
+                if payload["model"] == FREE_MODEL:
+                    payload.update(
+                        temperature=0,
+                        reasoning={"enabled": False},
+                        max_tokens=max(850, max_tokens),
+                    )
                 reserve_request()
             result = httpx.post(
                 endpoint + "/chat/completions",
@@ -140,13 +153,18 @@ def complete(instruction, data, *, max_tokens=900):
                 timeout=min(float(cfg["LLM_TIMEOUT_SECONDS"] or 30), 45),
                 trust_env=False,
             )
-            if attempt or result.status_code != 503 or "Retry-After" in result.headers:
+            if (
+                endpoint == ROUTER
+                or attempt
+                or result.status_code != 503
+                or "Retry-After" in result.headers
+            ):
                 break
             error = str(failure(result))
             if fallback_key and endpoint != ROUTER and "retryable=False" not in error:
                 key = fallback_key
                 endpoint = ROUTER
-                payload = {**payload, "model": "google/gemma-4-31b-it:free"}
+                payload = {**payload, "model": FREE_MODEL}
                 continue
             if error not in {
                 "HTTP 503 overloaded_error",

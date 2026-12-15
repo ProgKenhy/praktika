@@ -106,3 +106,23 @@ class ProbeTests(TestCase):
                 reserve_request()
             with self.assertRaises(ModelError):
                 reserve_request()
+
+
+class RouterProfileTests(TestCase):
+    def test_isolated_router(self):
+        from backend.model import config, ROUTER, FREE_MODEL
+
+        with patch.dict(
+            "os.environ",
+            {
+                "PRAKTIKA_PROFILE": "openrouter",
+                "PRAKTIKA_ENV": "/nonexistent",
+                "OPENROUTER_API_KEY": "test",
+                "OPENAI_API_KEY": "primary",
+            },
+            clear=True,
+        ):
+            settings = config()
+            self.assertEqual(settings["OPENAI_API_KEY"], "test")
+            self.assertEqual(settings["LLM_MODEL"], FREE_MODEL)
+            self.assertEqual(settings["OPENAI_BASE_URL"], ROUTER)
