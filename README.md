@@ -2,7 +2,7 @@
 
 Персональный ИИ-наставник для адаптации сотрудников. Кейс Онлайн Гимназии №1 на Калининградском ИИ-хакатоне Space 2026.
 
-**Состояние на 15 декабря** — подготовлены материалы и адаптер модели. [Продолжить работу](docs/STATE.md) · [Дорожная карта](ROADMAP.md) · [История](CHANGELOG.md)
+**Состояние на 15 декабря** — готовы материалы, адаптер модели и API диагностики. [Продолжить работу](docs/STATE.md) · [Дорожная карта](ROADMAP.md) · [История](CHANGELOG.md)
 
 ## Какой результат нужен сотруднику
 
@@ -24,7 +24,7 @@
 - [Приёмка и эксперименты](docs/ACCEPTANCE.md) — как доказать результат.
 - [Решения и повторное использование](docs/DECISIONS.md) — почему выбрали такой подход.
 - [Порядок работы](AGENTS.md) — что обновлять при смене сессии.
-- `backend/` и `frontend/` — заготовки для API и интерфейса. Команды запуска появятся вместе с работающим кодом.
+- `backend/` и `frontend/` — сервер и интерфейс.
 
 [Положение, приложение 1](https://spacehackathons.sea-ailab.ru/hackathon-regulations-20261127.pdf#page=8) · [Гайд по сдаче](https://spacehackathons.sea-ailab.ru/participants/guide.html)
 
@@ -33,6 +33,7 @@
 ```sh
 uv venv
 uv pip install -r requirements.txt
+.venv/bin/python -m uvicorn backend.app:app --port 8026
 .venv/bin/python -m unittest -v
 ```
 
