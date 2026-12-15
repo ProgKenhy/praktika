@@ -20,6 +20,68 @@ async function run(action) {
   catch(e) { $('error').textContent=e.message }
   finally {controls.forEach(el => el.disabled=false)}
 }
+const modes = {initial:'Самостоятельно',guided:'С подсказкой',transfer:'Новая ситуация'}
+const grades = {pass:'Верно',revise:'Нужно уточнить',unknown:'Без оценки'}
+const statuses = {ok:'Верно',wrong:'Ошибка',missing:'Не хватает детали',unclear:'Не удалось проверить'}
+function parentCard(t,text) {
+  return `<div class="parent"><div class="avatar">${safe(t.parent[0])}</div><div>
+    <strong>${safe(t.parent)}</strong><small>Виртуальный клиент</small>
+    <p>${safe(text)}</p></div></div>`
+}
+function practice(s) {
+  const t=s.task
+  const guided=t.kind==='guided'
+  return `<h1 class="long">${guided?'Уточни свой ответ':t.kind==='transfer'?'Попробуй без подсказки':'Разговор с родителем'}</h1>
+   <div class="case-meta">Ситуация ${t.number} из ${t.total} · Школьный тариф</div>
+   ${parentCard(t,t.question)}
+   ${guided?`<p class="follow">${safe(t.follow_up)}</p>
+     <div class="panel"><strong>Совет наставника</strong>${t.tips.map(x=>`<p>${safe(x)}</p>`).join('')}</div>`:''}
+   <form id="reply"><label for="message">${guided?'Сформулируй полный ответ заново':'Твой ответ родителю'}</label>
+    <textarea id="message" name="text" rows="4" required minlength="3" maxlength="1200"
+      placeholder="Ответь так, как написал бы в рабочем чате…"></textarea>
+    <small>Ответ проверит ИИ. Используй только вымышленные данные.</small>
+    ${button('Отправить ответ')}
+    <div role="status" id="pending"></div></form>`
+}
+function feedback(a) {
+  const evidence=a.feedback.map(c=>`<div class="claim ${c.status}">
+      <div><strong>${safe(c.label)}</strong><span>${statuses[c.status]}</span></div>
+      ${c.quote?`<blockquote>«${safe(c.quote)}»</blockquote>`:''}
+      ${c.status==='ok'?'':`<p>${safe(c.tip)}</p>`}</div>`).join('')
+  return `${a.grade==='unknown'?'<p>Недостаточно данных для оценки. Прогресс не изменился. Ответь конкретнее, опираясь на правила гимназии.</p>':evidence}
+  <details><summary>На чём основан разбор</summary>
+  ${a.sources.map(item=>`<p>${safe(item.rule)}</p>`).join('')}
+  <a target="_blank" rel="noopener noreferrer" href="${safe(a.sources[0].url)}">FAQ гимназии · Контрольные работы ↗</a>
+  <div class="meta">Правила ${safe(a.sources[0].version)} · ${safe(a.usage.model)} · ${(a.usage.ms/1000).toFixed(1)} с${Number.isInteger(a.usage.tokens)?' · '+a.usage.tokens+' токенов':''}</div>
+  </details>`
+}
+function review(s) {
+  const a=s.attempts.at(-1)
+  const next=s.next==='result'?'Посмотреть результаты':a.grade==='unknown'?'Ответить ещё раз':
+    s.next==='guided'?'Исправить ответ':s.next==='transfer'?'Проверить себя без подсказок':'Следующая ситуация'
+  return `<h1 class="long">${grades[a.grade]}</h1>
+    <small>Ситуация ${a.number} · ${modes[a.kind]}</small>
+    <div class="reply">${safe(a.reply)}</div>
+    ${parentCard(a,a.reaction)}
+    <h2>Разбор наставника</h2>${feedback(a)}
+    ${s.next==='transfer'&&a.grade!=='unknown'?'<p>Теперь проверим этот навык в новой ситуации. В зачёт идёт самостоятельный ответ.</p>':''}
+    <form>${button(next)}</form>`
+}
+function results(s) {
+  const mastered=s.skills.filter(x=>x.mastered).length
+  return `<h1 class="long">${safe(s.name)}, практика завершена</h1>
+    <div class="panel"><strong>Подтверждено навыков · ${mastered} из ${s.skills.length}</strong>
+    <progress max="${s.skills.length}" value="${mastered}"></progress>
+    <small>Учитывается последний самостоятельный ответ по каждой теме.</small></div>
+    ${s.skills.map(skill=>`<details class="skill"><summary>${safe(skill.title)} <span class="${skill.mastered?'mastered':'pending'}">${skill.mastered?'✓ Освоено':'Повторить'}</span></summary>
+      <p>Самостоятельно верно · ${skill.passed} из ${skill.independent}</p>
+      ${s.attempts.filter(x=>x.topic===skill.topic).map((a,i)=>`<details class="attempt">
+        <summary>${i+1}. ${modes[a.kind]} · ${grades[a.grade]}</summary>
+        <p>${safe(a.question)}</p><div class="reply">${safe(a.reply)}</div>${feedback(a)}</details>`).join('')}
+    </details>`).join('')}
+    <p>${mastered===s.skills.length?'Все три навыка подтверждены без подсказок. Открой любую тему, чтобы посмотреть свои ответы.':'Открой темы с пометкой «Повторить». В истории найдёшь свои ответы и советы наставника.'}</p>`
+}
+
 function screen(s) {
   switch(s.stage) {
     case 'intro':
@@ -49,13 +111,14 @@ function screen(s) {
       <small>Текст вопроса получит ИИ. Не вводи личные данные.</small>
       ${button('Задать вопрос')}</form><div id="answer" aria-live="polite"></div></details>
       <form>${button(s.index+1===s.plan.length?'Начать практику':'Следующий урок')}</form>`
-    case 'practice':
-      return `<h1>Первый разговор</h1><div class="panel"><strong>Родитель ученика</strong><p>${safe(s.task)}</p></div><p>Подготовь ответ своими словами. Проверка ответа пока в разработке.</p>`
+    case 'practice': return practice(s)
+    case 'review': return review(s)
+    case 'result': return results(s)
   }
 }
 function render(s) {
   current=s
-  const i=steps.indexOf(s.stage)
+  const i=steps.indexOf(s.stage==='review'?'practice':s.stage)
   document.body.classList.toggle('intro',!i)
   $('restart').hidden=!i
   $('track').innerHTML=labels.map((v,j)=>`<li class="${i===j?'current':i>j?'done':''}"><b>${i>j?'✓':j+1}</b><span>${v}</span></li>`).join('')
@@ -67,6 +130,23 @@ $('view').onsubmit = e => {
   e.preventDefault()
   const form=e.target
   const payload=Object.fromEntries(new FormData(form))
+  if(form.id==='reply') {
+    const field=$('message')
+    if(field.readOnly) return
+    const pending=$('pending')
+    field.readOnly=true
+    pending.textContent='Наставник сверяет твой ответ с правилами гимназии…'
+    run(async()=>{
+      try {
+        const s=await api('reply',{revision:current.revision,text:payload.text})
+        render(s)
+      } finally {
+        field.readOnly=false
+        pending.textContent=''
+      }
+    })
+    return
+  }
   if(form.id==='ask') {
     const target=$('answer')
     target.textContent='Ищу в материалах гимназии…'
