@@ -80,3 +80,21 @@ progress{width:100%;height:13px;accent-color:#35764a;display:block;margin:10px 0
 .attempt{background:var(--soft);font-size:14px;padding:12px}
 .attempt details{padding:10px 0}
 @media(max-width:500px){.skill{padding:12px}.skill summary span{display:block;width:fit-content;margin:6px 0 0 16px}.parent{gap:9px}.follow{margin-left:0}.parent p,.reply{padding:12px}.avatar{min-width:31px;height:31px}}
+
+@media(max-width:760px){
+  #restart{min-height:44px}
+  summary{min-height:44px;padding:11px 0}
+  details{padding-block:6px}
+  section a{display:inline-block;padding-block:12px;min-height:44px}
+  .primary{text-align:left;gap:12px;padding-inline:16px}
+  .track li b{flex:none}
+  .track li.current span{white-space:nowrap}
+  footer{flex-wrap:wrap;gap:6px 12px}
+}
+@media(max-width:374px){
+  .track{padding-inline:12px}
+  .track li.current span{display:none}
+  .primary{padding-inline:12px;gap:8px;font-size:15px}
+  .company{line-height:1.25}
+  .skill,.attempt{padding-block:4px}
+}

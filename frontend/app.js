@@ -121,7 +121,7 @@ function render(s) {
   const i=steps.indexOf(s.stage==='review'?'practice':s.stage)
   document.body.classList.toggle('intro',!i)
   $('restart').hidden=!i
-  $('track').innerHTML=labels.map((v,j)=>`<li class="${i===j?'current':i>j?'done':''}"><b>${i>j?'✓':j+1}</b><span>${v}</span></li>`).join('')
+  $('track').innerHTML=labels.map((v,j)=>`<li aria-label="${v}" ${i===j?'aria-current="step"':''} class="${i===j?'current':i>j?'done':''}"><b>${i>j?'✓':j+1}</b><span>${v}</span></li>`).join('')
   $('step').textContent='Шаг 0'+(i+1)+' / 06   ·   '+labels[i]
   $('view').innerHTML=screen(s)
   window.scrollTo(0,0)
