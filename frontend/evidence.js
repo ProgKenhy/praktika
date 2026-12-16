@@ -4,12 +4,12 @@ function evidenceGroups(checks) {
   const ordered = checks.map((check,index)=>({...check,index}))
     .sort((a,b)=>b.quote.length-a.quote.length)
   for(const item of ordered) {
-    const parent = item.quote && groups.find(g=>g.status===item.status && g.quote.includes(item.quote))
+    const parent = item.quote && groups.find(g=>g.status===item.status && g.turn===item.turn && g.quote.includes(item.quote))
     if(parent) {
       parent.items.push(item)
       parent.index=Math.min(parent.index,item.index)
     } else {
-      groups.push({index:item.index,status:item.status,quote:item.quote,items:[item]})
+      groups.push({turn:item.turn,index:item.index,status:item.status,quote:item.quote,items:[item]})
     }
   }
   return groups.sort((a,b)=>a.index-b.index).map(group=>{
@@ -19,6 +19,7 @@ function evidenceGroups(checks) {
     // specific criteria already explain the mistake in the same statement.
     const shown=core.length ? core : checks
     return {
+      ...(group.turn ? {turn:group.turn} : {}),
       status:group.status,
       quote:group.quote,
       labels:shown.map(c=>c.label),

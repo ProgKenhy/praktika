@@ -32,20 +32,36 @@ function coachingTips(attempt) {
   return evidenceGroups(attempt.feedback).flatMap(g=>g.tips)
     .map(tip=>`<p>${safe(tip)}</p>`).join('')
 }
+function thread(t) {
+  const x=t.exchange
+  return `<div class="thread">
+    ${parentCard(t,t.question)}
+    ${x?`<div class="reply">${safe(x.first_reply)}</div>
+      ${parentCard(t,x.text)}
+      ${x.generated?'':'<small>Уточнение из учебного сценария</small>'}`:''}
+    ${t.objection?`<p class="follow">${safe(t.objection)}</p>`:''}
+    ${t.reply?`<div class="reply">${safe(t.reply)}</div>`:''}
+  </div>`
+}
 function practice(s) {
   const t=s.task
   const guided=t.kind==='guided'
   const previous=guided && s.attempts.findLast(a=>a.topic===t.topic && a.grade==='revise')
-  return `<h1 class="long">${guided?'Уточни свой ответ':['transfer','recheck'].includes(t.kind)?'Попробуй без подсказки':'Разговор с родителем'}</h1>
+  const heading=guided?'Уточни свой ответ':t.exchange?'Родитель уточняет':
+    ['transfer','recheck'].includes(t.kind)?'Попробуй без подсказки':'Разговор с родителем'
+  const label=t.exchange?'Что ответишь на уточнение?':guided?'Сформулируй полный ответ заново':'Твой ответ родителю'
+  return `<h1 class="long">${heading}</h1>
    <div class="case-meta">${t.kind==="recheck"?"Повторная проверка":"Ситуация "+t.number+" из "+t.total} · Школьный тариф</div>
-   ${parentCard(t,t.question)}
-   ${guided?`<p class="follow">${safe(t.follow_up)}</p>
-     <div class="panel"><strong>Совет наставника</strong>${coachingTips(previous)}</div>`:''}
-   <form id="reply"><label for="message">${guided?'Сформулируй полный ответ заново':'Твой ответ родителю'}</label>
+   ${t.conversation?`<div class="turns"><strong>Реплика ${t.exchange?2:1} из 2</strong> Разбор после диалога</div>`:''}
+   ${thread(t)}
+   ${guided?`${t.objection?'':`<p class="follow">${safe(t.follow_up)}</p>`}
+     <div class="panel"><strong>Совет наставника</strong>${coachingTips(previous)}
+     ${t.objection?'<p>Собери ответ на оба вопроса в одном сообщении.</p>':''}</div>`:''}
+   <form id="reply"><label for="message">${label}</label>
     <textarea id="message" name="text" rows="4" required minlength="3" maxlength="1200"
-      placeholder="Ответь так, как написал бы в рабочем чате…"></textarea>
+      placeholder="${t.exchange?'Можно уточнить или исправить первый ответ…':'Ответь так, как написал бы в рабочем чате…'}"></textarea>
     <small>Ответ проверит ИИ. Используй только вымышленные данные.</small>
-    ${button('Отправить ответ')}
+    ${button(t.exchange?'Завершить диалог':'Отправить ответ')}
     <div role="status" id="pending"></div></form>
     ${t.kind==="recheck"?'<form class="leave"><button>Вернуться к итогам без ответа</button></form>':''}`
 }
@@ -88,13 +104,14 @@ function handbook(s) {
 function feedback(a) {
   const evidence=evidenceGroups(a.feedback).map(c=>`<div class="claim ${c.status}">
       <div><strong>${safe(c.labels.join(" · "))}</strong><span>${statuses[c.status]}</span></div>
-      ${c.quote?`<blockquote>«${safe(c.quote)}»</blockquote>`:''}
+      ${c.quote?`<blockquote>${a.exchange&&c.turn?`<small>Реплика ${c.turn}</small>`:''}«${safe(c.quote)}»</blockquote>`:''}
       ${c.tips.map(tip=>`<p>${safe(tip)}</p>`).join('')}</div>`).join('')
   return `${a.grade==='unknown'?'<p>Недостаточно данных для оценки. Прогресс не изменился. Ответь конкретнее, опираясь на правила гимназии.</p>':evidence}
   <details><summary>На чём основан разбор</summary>
   ${a.sources.map(item=>`<p>${safe(item.rule)}</p>`).join('')}
   ${faqLink(a.sources[0].url)}
-  <div class="meta">Правила ${safe(a.sources[0].version)} · ${safe(a.usage.model)} · ${(a.usage.ms/1000).toFixed(1)} с${Number.isInteger(a.usage.tokens)?' · '+a.usage.tokens+' токенов':''}</div>
+  ${a.exchange?`<div class="meta">Уточнение · ${a.exchange.generated?'ИИ в роли родителя':'учебный сценарий'}${a.exchange.generated&&a.exchange.usage?' · '+(a.exchange.usage.ms/1000).toFixed(1)+' с':''}</div>`:''}
+  <div class="meta">Разбор${a.usage.format_retry?' · повтор после ошибки формата':''} · правила ${safe(a.sources[0].version)} · ${safe(a.usage.model)} · ${(a.usage.ms/1000).toFixed(1)} с${Number.isInteger(a.usage.tokens)?' · '+a.usage.tokens+' токенов':''}</div>
   </details>`
 }
 function review(s) {
@@ -103,8 +120,9 @@ function review(s) {
     s.next==='guided'?'Исправить ответ':s.next==='transfer'?'Проверить себя без подсказок':'Следующая ситуация'
   return `<h1 class="long">${grades[a.grade]}</h1>
     <small>Ситуация ${a.number} · ${modes[a.kind]}</small>
-    <details class="context"><summary>Вопрос клиента</summary><p>${safe(a.question)}</p></details>
-    <div class="reply">${safe(a.reply)}</div>
+    ${a.exchange||a.objection?`<details class="context"><summary>Показать весь разговор</summary>${thread(a)}</details>`:
+      `<details class="context"><summary>Вопрос клиента</summary><p>${safe(a.question)}</p></details>
+      <div class="reply">${safe(a.reply)}</div>`}
     ${parentCard(a,a.reaction)}
     <h2>Разбор наставника</h2>${feedback(a)}
     ${a.grade==='revise' && ['transfer','recheck'].includes(a.kind)?'<div class="panel">Эта тема остаётся в плане. Её можно повторить отдельно на экране итогов.</div>':''}
@@ -130,8 +148,8 @@ function results(s) {
       ${skill.fixed?.length?`<p class="gain">Теперь получается · ${safe(skill.fixed.join(' · '))}</p>`:''}
       <p>Самостоятельно верно · ${skill.passed} из ${skill.independent}</p>
       ${s.attempts.filter(x=>x.topic===skill.topic).map((a,i)=>`<details class="attempt">
-        <summary>${i+1}. ${modes[a.kind]} · ${grades[a.grade]}</summary>
-        <p>${safe(a.question)}</p><div class="reply">${safe(a.reply)}</div>${feedback(a)}</details>`).join('')}
+        <summary>${i+1}. ${a.exchange?'Диалог с возражением':modes[a.kind]} · ${grades[a.grade]}</summary>
+        ${thread(a)}${feedback(a)}</details>`).join('')}
     </details>`).join('')}
     <p>${mastered===s.skills.length?'Все три навыка подтверждены без подсказок. Открой любую тему, чтобы посмотреть свои ответы.':'Открой тему, чтобы сравнить ответы и советы наставника.'}</p>
     ${handbook(s)}`
@@ -157,7 +175,10 @@ function screen(s) {
       <p>${s.plan.length?'Начнём с темы «'+safe(s.topics.find(t=>t.id===s.plan[0]).title)+'». Здесь в диагностике была ошибка. Знакомые уроки пропустим.':'Ты верно ответил на все вопросы. Сразу перейдём к разговору с клиентом.'}</p>
       ${s.practice_order&&s.plan.length?'<p>Практика начнётся с тем, которые вызвали затруднения. Затем проверим остальные навыки в разговоре.</p>':''}
       ${s.topics.map(t=>`<div class="panel"><strong>${safe(t.title)}</strong><br><small>${s.plan.includes(t.id)?'Урок '+(1+s.plan.indexOf(t.id))+' · повторим':'✓ Подтверждено в диагностике'}</small></div>`).join('')}
-      <form>${button(s.plan.length?'Перейти к уроку':'Начать практику')}</form>`
+      <form id="plan">
+        ${s.can_converse?`<label class="dialog-choice"><input type="checkbox" name="conversation" checked>
+          <span>Диалог с возражением<small>В первой ситуации родитель задаст ещё один вопрос. Наставник разберёт обе реплики вместе.</small></span></label>`:''}
+        ${button(s.plan.length?'Перейти к уроку':'Начать практику')}</form>`
     case 'lesson':
       return `<h1>${safe(s.lesson.title)}</h1><small>Урок ${s.index+1} из ${s.plan.length} · Школьный тариф</small>
       <p>${safe(s.lesson.rule)}</p><div class="panel"><strong>Совет наставника</strong><p>${safe(s.lesson.tip)}</p></div>
@@ -196,7 +217,8 @@ $('view').onsubmit = e => {
     if(field.readOnly) return
     const pending=$('pending')
     field.readOnly=true
-    pending.textContent='Наставник сверяет твой ответ с правилами гимназии…'
+    pending.textContent=current.task.conversation&&!current.task.exchange?
+      current.task.parent+' печатает…':'Наставник сверяет твой ответ с правилами гимназии…'
     run(async()=>{
       try {
         const s=await api('reply',{revision:current.revision,text:payload.text})
@@ -219,6 +241,7 @@ $('view').onsubmit = e => {
     })
     return
   }
+  if(form.id==='plan') payload.conversation=payload.conversation==='on'
   if(form.id==='quiz') payload.choice=Number(payload.choice)
   run(async()=>render(await (form.id==='start'?api('start',payload):api('next',{...payload,revision:current.revision}))))
 }

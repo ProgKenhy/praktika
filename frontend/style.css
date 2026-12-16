@@ -118,3 +118,21 @@ progress{width:100%;height:13px;accent-color:#35764a;display:block;margin:10px 0
 .workshop .option{background:#fff}
 .workshop .option:has(input:checked){border-color:#437958;background:#f2fae6}
 #explanation p:last-child{margin:4px 0 8px}
+
+.dialog-choice{display:flex;align-items:flex-start;gap:12px;padding:15px 17px;border-radius:14px;border:1px solid var(--line);cursor:pointer}
+.dialog-choice:has(input:checked){background:#f4fae8;border-color:#96b77b}
+.dialog-choice input{width:19px;height:19px;flex-shrink:0;accent-color:var(--ink);margin:2px 0}
+.dialog-choice small{display:block;font-weight:450;margin-top:3px}
+.turns{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;margin-top:15px;font-size:13px;color:var(--dim)}
+.turns strong{background:#e8f4dc;border-radius:8px;padding:4px 10px;color:var(--ink)}
+.thread .parent{margin-top:16px}
+.thread .reply{margin:12px 0 16px 12%}
+.thread .parent>div:last-child{min-width:0}
+.context .thread .parent p,.attempt .thread .parent p{background:white}
+.claim blockquote small{display:block;font-size:12px;margin-bottom:4px;font-weight:650}
+@media(max-width:500px){
+  .thread .parent{margin-top:12px}
+  .thread .reply{margin-left:7%}
+  .thread .parent small{display:block;margin-left:0}
+  .dialog-choice{padding:12px}
+}

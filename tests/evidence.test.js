@@ -19,3 +19,8 @@ test('same valid quote is shown once with both criteria',()=>{
   assert.deepEqual(result[0].labels,['document','recipient'])
   assert.deepEqual(result[0].tips,[])
 })
+
+test('identical phrases on different turns keep separate evidence',()=>{
+  const results=evidenceGroups([{...item('booking','нет мест'),turn:1},{...item('objection','нет мест'),turn:2}])
+  assert.deepEqual(results.map(r=>r.turn),[1,2])
+})
