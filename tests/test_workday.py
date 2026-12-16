@@ -80,3 +80,85 @@ class WorkdayTests(TestCase):
         workday.record(state, "live", "mentor", "live")
         self.assertEqual(workday.dashboard(state)["done"], ["live", "mentor"])
         self.assertFalse(any(s["mastered"] for s in workday.dashboard(state)["skills"]))
+
+    def decide(self, state, role, option):
+        return self.c.post(
+            "/api/decision",
+            json=dict(
+                revision=state["revision"],
+                date=state["day"]["date"],
+                role=role,
+                option=option,
+            ),
+        )
+
+    def test_decisions_are_scoped_and_expire(self):
+        day = self.start["day"]
+        key = day["stories"]["sales"]["pair"][1]
+        self.assertEqual(self.decide(self.start, "sales", "handoff").status_code, 409)
+        self.assertEqual(self.decide(self.start, "marketing", key).status_code, 409)
+        state = self.decide(self.start, "sales", key).json()
+        self.assertEqual(state, self.state())
+        self.assertEqual(state["day"]["stories"]["sales"]["target"], key)
+        self.assertEqual(
+            day["stories"]["marketing"], state["day"]["stories"]["marketing"]
+        )
+        self.assertEqual(self.decide(self.start, "sales", key).status_code, 409)
+        self.clock.return_value += timedelta(days=1)
+        self.assertEqual(self.decide(state, "sales", key).status_code, 409)
+        self.assertEqual(self.state()["day"]["stories"]["sales"]["log"], [])
+
+    def test_draft_then_second_or_review(self):
+        a, b = self.start["day"]["stories"]["marketing"]["pair"]
+        data = dict(
+            action="save", brief=a, title="Проба", body="", cta="Читать", revision=0
+        )
+
+        def submit(**kwargs):
+            return self.c.post("/api/campaign", json={**data, **kwargs}).json()["day"][
+                "stories"
+            ]["marketing"]
+
+        self.assertEqual(submit()["phase"], "start")
+        data.update(body="Содержание")
+        self.assertEqual(submit(revision=1)["phase"], "fork")
+        self.assertEqual(
+            self.decide(self.state(), "marketing", "next").json()["day"]["stories"][
+                "marketing"
+            ]["target"],
+            b,
+        )
+        self.assertEqual(submit(revision=3, brief=b)["phase"], "closed")
+        self.assertEqual(self.state()["day"]["stories"]["sales"]["log"], [])
+        self.clock.return_value += timedelta(days=1)
+        data.update(brief=b, title="Новая проба")
+        self.assertEqual(submit(revision=4)["phase"], "fork")
+        self.assertEqual(
+            self.decide(self.state(), "marketing", "review").json()["day"]["stories"][
+                "marketing"
+            ]["target"],
+            b,
+        )
+        with patch("backend.app.assess", return_value={"advice": "Добавь пользу"}):
+            result = submit(revision=6, action="review")
+        self.assertEqual(result["phase"], "closed")
+        self.assertEqual(result["log"][-1]["text"], "Добавь пользу")
+
+    def test_family_fork_requires_success(self):
+        from backend import shift
+
+        for option in ("next", "handoff"):
+            data = {"attempts": []}
+            a, b = workday.dashboard(data)["stories"]["sales"]["pair"]
+            for result in ("exchange", "unknown", "revise"):
+                workday.observe(data, "sales", a, result, "Уточни")
+                self.assertEqual(shift.view(data["day"], "sales")["options"], [])
+            workday.observe(data, "sales", a, "pass")
+            day = data["day"]
+            self.assertTrue(shift.decide(day, "sales", option, workday.LOCAL))
+            if option == "next":
+                self.assertEqual(shift.view(day, "sales")["target"], b)
+                workday.observe(data, "sales", b, "pass")
+            self.assertEqual(shift.view(day, "sales")["phase"], "closed")
+            self.assertFalse(shift.decide(day, "sales", option, workday.LOCAL))
+            self.assertEqual(day["done"], [])

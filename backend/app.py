@@ -18,7 +18,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, StrictInt, StrictBool
 
 from .coach import advise, rehearse
-from . import workday
+from . import shift, workday
 from .marketing import Campaign, BRIEFS, assess
 from .mentor import answer
 from .model import ModelError
@@ -322,6 +322,22 @@ def swap(change: DaySwap, request: Request):
     return save(sid, rev, data)
 
 
+class Decision(BaseModel):
+    revision: StrictInt
+    role: Literal["sales", "marketing"]
+    option: str = Field(max_length=32)
+    date: str = Field(max_length=10)
+
+
+@app.post("/api/decision")
+def decision(change: Decision, request: Request):
+    sid, rev, data = current(request, change.revision)
+    day = data["day"] = workday.schedule(data)
+    if day["date"] != change.date or not shift.decide(day, change.role, change.option, workday.LOCAL):
+        raise HTTPException(409, "Ситуация изменилась. Обнови кабинет.")
+    return save(sid, rev, data)
+
+
 class EditProfile(Settings):
     revision: StrictInt
 
@@ -395,8 +411,12 @@ def assess_reply(message, sid, rev, data):
                 chats[topic] = {"last": trial["attempts"][0]}
                 if trial["attempts"][0]["grade"] != "unknown":
                     workday.record(data, topic)
+                last = trial["attempts"][0]
+                tip = next((f["tip"] for f in last["feedback"] if f["status"] != "ok" and f.get("tip")), "Попробуй ответить конкретнее, опираясь на правило.")
+                workday.observe(data, "sales", topic, last["grade"], "" if last["grade"] == "pass" else tip)
             else:
                 chats.setdefault(topic, {})["exchange"] = trial["exchange"]
+                workday.observe(data, "sales", topic, "exchange", "Появилось уточнение. Ответь на него прямо, без повторения всего первого сообщения.")
         else:
             submit(data, text)
     except ModelError as error:
@@ -460,6 +480,10 @@ def campaign(message: Campaign, request: Request):
             message.action == "review" or draft != work.get("draft")
         ):
             workday.record(data, "draft-" + message.brief)
+            if message.action == "review":
+                workday.observe(data, "marketing", message.brief, "review", result["advice"])
+            else:
+                workday.observe(data, "marketing", message.brief, "draft")
         work["draft"] = draft
         return save(sid, rev, data)
 

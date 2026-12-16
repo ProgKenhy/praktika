@@ -2,6 +2,7 @@
 
 from datetime import datetime, timedelta, timezone
 
+from . import shift
 from .marketing import BRIEFS
 from .practice import ORDER, progress
 
@@ -75,4 +76,10 @@ def dashboard(state):
         "sales": day["sales"][:3],
         "marketing": day["marketing"][:3],
         "skills": progress(state),
+        "stories": {role: shift.view(day, role) for role in shift.ROLES},
     }
+
+
+def observe(state, role, key, result, tip=""):
+    day = state["day"] = schedule(state)
+    shift.observe(day, role, key, result, tip, LOCAL)
