@@ -125,3 +125,43 @@ class DialogueTests(TestCase):
         self.parent.side_effect = ModelError("demo limit")
         with self.assertRaises(ModelError):
             parent_turn("process", "Вопрос", GOOD)
+
+    def test_bad_format_retried_once_without_replaying_output(self):
+        s = self.post("reply", revision=self.begin()["revision"], text=GOOD)
+        invalid = ({"note": "untrusted output"}, {"ms": 2, "tokens": 7})
+        raw, usage = assessment()
+        self.grade.side_effect = [invalid, (raw, {**usage, "tokens": 9})]
+        r = self.post("reply", revision=s["revision"], text=FINAL)
+        self.assertEqual(len(r["attempts"]), 1)
+        result = r["attempts"][0]
+        self.assertEqual(result["grade"], "pass")
+        self.assertEqual(
+            result["usage"],
+            {"format_retry": True, "ms": 3, "tokens": 16, "requests": 2},
+        )
+        self.assertNotIn("untrusted output", str(self.grade.call_args))
+        self.parent.assert_called_once()
+
+    def test_repeated_format_failure_preserves_dialogue(self):
+        s = self.post("reply", revision=self.begin()["revision"], text=GOOD)
+        self.grade.return_value = ({"checks": {}}, {"ms": 1})
+        with self.assertLogs("backend.app", level="WARNING"):
+            r = self.client.post(
+                "/api/reply", json={"revision": s["revision"], "text": FINAL}
+            )
+        self.assertEqual(r.status_code, 503)
+        self.assertEqual(self.grade.call_count, 2)
+        self.assertEqual(self.client.get("/api/state").json(), s)
+
+    def test_follow_up_stays_on_target(self):
+        for topic, question, generated in [
+            ("process", "А кому передать справку?", False),
+            ("process", "А сообщение тренера заменит справку?", True),
+            ("promise", "А вы точно оставите место на пятницу в 17:00?", True),
+            ("promise", "А вы точно оставите место на пятницу в 19:00?", False),
+        ]:
+            with self.subTest(question=question):
+                self.parent.return_value = ({"question": question}, {})
+                self.assertEqual(
+                    parent_turn(topic, "Вопрос", GOOD)["generated"], generated
+                )
