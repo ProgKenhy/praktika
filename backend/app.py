@@ -18,6 +18,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, StrictInt, StrictBool
 
 from .coach import advise, rehearse
+from . import workday
 from .marketing import Campaign, BRIEFS, assess
 from .mentor import answer
 from .model import ModelError
@@ -104,6 +105,7 @@ def save(sid, rev, state):
 
 def present(rev, state):
     view = {"revision": rev, **state, "briefs": BRIEFS}
+    view["day"] = workday.dashboard(state)
     view.pop("exchange", None)
     view.pop("chats", None)
     view["inbox"] = [
@@ -187,8 +189,12 @@ def state(request: Request):
     return present(rev, data)
 
 
-class Profile(BaseModel):
+class Settings(BaseModel):
+    role: Literal["sales", "marketing"] = "sales"
     name: str = Field(min_length=1, max_length=32, pattern=r"^[a-zA-Zа-яА-ЯёЁ .-]+$")
+
+
+class Profile(Settings):
     experience: Literal[
         "Впервые в продажах", "Впервые в маркетинге", "До года", "Больше года"
     ]
@@ -301,6 +307,34 @@ def advance(move: Move, request: Request):
     return save(sid, rev, data)
 
 
+class DaySwap(BaseModel):
+    revision: StrictInt
+    role: Literal["sales", "marketing"]
+    task: str = Field(max_length=32)
+    date: str = Field(max_length=10)
+
+
+@app.post("/api/swap")
+def swap(change: DaySwap, request: Request):
+    sid, rev, data = current(request, change.revision)
+    if not workday.replace(data, change.role, change.task, change.date):
+        raise HTTPException(409, "Список задач изменился. Обнови кабинет.")
+    return save(sid, rev, data)
+
+
+class EditProfile(Settings):
+    revision: StrictInt
+
+
+@app.post("/api/profile")
+def edit_profile(change: EditProfile, request: Request):
+    sid, rev, data = current(request, change.revision)
+    if not any(c.isalpha() for c in change.name):
+        raise HTTPException(422, "Укажи имя или псевдоним.")
+    data.update(name=change.name.strip(), role=change.role)
+    return save(sid, rev, data)
+
+
 class Reply(BaseModel):
     # A topic selects an open practice thread, never the scored course.
     topic: Literal["product", "process", "promise"] | None = None
@@ -359,6 +393,8 @@ def assess_reply(message, sid, rev, data):
             submit(trial, text)
             if trial["attempts"]:
                 chats[topic] = {"last": trial["attempts"][0]}
+                if trial["attempts"][0]["grade"] != "unknown":
+                    workday.record(data, topic)
             else:
                 chats.setdefault(topic, {})["exchange"] = trial["exchange"]
         else:
@@ -419,6 +455,11 @@ def campaign(message: Campaign, request: Request):
                     "Не удалось проверить текст. Сохрани черновик или попробуй ещё раз.",
                 ) from None
             work["versions"] = [*versions, {"draft": draft, "review": result}][-3:]
+            workday.record(data, "review-" + message.brief)
+        if all(len(value) >= 2 for value in draft.values()) and (
+            message.action == "review" or draft != work.get("draft")
+        ):
+            workday.record(data, "draft-" + message.brief)
         work["draft"] = draft
         return save(sid, rev, data)
 
@@ -451,8 +492,11 @@ def coach(message: CoachAction, request: Request):
                 data.pop("coach", None)
             elif action == "ask":
                 advise(data, text, message.source)
+                workday.record(data, "mentor")
             else:
                 rehearse(data, action, text)
+                if action == "finish":
+                    workday.record(data, "live")
         except ModelError as error:
             logging.getLogger(__name__).warning(
                 "coach %s failed: %s", action, error.category

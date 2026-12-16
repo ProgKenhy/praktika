@@ -60,6 +60,7 @@ class InboxTests(TestCase):
         self.assertNotIn("exchange", state["inbox"][0])
         self.assertIn("exchange", state["inbox"][1])
         self.assertEqual(state["attempts"], [])
+        self.assertIn("process", state["day"]["done"])
         self.assertEqual(state["answers"], [1])
         self.assertEqual(c.get("/api/state").json(), state)
         c.delete("/api/state")

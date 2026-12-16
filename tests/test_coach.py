@@ -86,6 +86,7 @@ class CoachTests(TestCase):
         review["quote"] = "Нет"
         after = self.send("finish", "Нет", review)
         self.assertNotIn("scene", after["coach"])
+        self.assertIn("live", after["day"]["done"])
         self.assertEqual(after["coach"]["archive"][0]["review"], review)
         for key in ["attempts", "answers", "stage", "plan"]:
             self.assertEqual(after[key], self.start[key])
