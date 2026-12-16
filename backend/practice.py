@@ -230,7 +230,9 @@ def evaluate(topic, question, reply, *, exchange=None):
         **context,
     }
     if classify:
-        data["criteria"]["objection"] = f"Определи, согласился ли менеджер {request}. Фразы о невозможности что-либо обещать или сделать исключение означают declined. Только если менеджер не затронул просьбу, ставь missing."
+        data["criteria"]["objection"] = (
+            f"Определи, согласился ли менеджер {request}. Фразы о невозможности что-либо обещать или сделать исключение означают declined. Только если менеджер не затронул просьбу, ставь missing."
+        )
         # Keep the dialogue in chronological order, ending on the assessed reply.
         if "first_reply" in context:
             data["first_reply"] = data.pop("first_reply")
@@ -366,6 +368,16 @@ def task_for(state):
         )
         variants = RECHECKS[topic]
         task["parent"], task["question"] = variants[n % len(variants)]
+        if state.get("recheck_dialogue"):
+            task["conversation"] = True
+            if state.get("exchange"):
+                task["exchange"] = state["exchange"]
+            # Keep the new client's circumstances compatible with the objection.
+            task["parent"], task["question"] = variants[0]
+            if topic == "promise":
+                task["question"] = (
+                    "В пятницу после работы мы можем только в 17:00. Как записаться на прокторинг и можно ли рассчитывать на это время?"
+                )
     if kind == "guided":
         previous = next(
             a
@@ -391,9 +403,46 @@ def submit(state, reply):
     result = evaluate(task["topic"], task["question"], reply, exchange=exchange)
     if result["grade"] != "unknown":
         state.pop("exchange", None)
+        state.pop("recheck_dialogue", None)
     state["attempts"].append({**task, **result, "reply": reply})
     state.pop("recheck", None)
     state["stage"] = "review"
+
+
+def objection_progress(state):
+    """Only independent, graded conversations establish this skill."""
+    attempts = [
+        a
+        for a in state["attempts"]
+        if a.get("exchange") and a["kind"] != "guided" and a["grade"] != "unknown"
+    ]
+    if not attempts:
+        return None
+    last = attempts[-1]
+    check = next(c for c in last["feedback"] if c["key"] == "objection")
+    return {
+        "topic": last["topic"],
+        "title": LESSONS[last["topic"]].title,
+        "question": last["exchange"]["text"],
+        "status": check["status"],
+        "quote": check["quote"],
+        "independent": len(attempts),
+        "tip": {
+            "process": "Объясни, заменяет ли сообщение тренера документ от организации.",
+            "product": "Ответь прямо, можно ли сделать исключение ради повышения оценки.",
+            "promise": "Скажи, можешь ли ты гарантировать место, и от чего зависит запись.",
+        }[last["topic"]],
+    }
+
+
+def rule_gaps(attempt):
+    # A missing response is a communication gap. An explicit false promise
+    # also contradicts the rule in each of the three current scenarios.
+    return [
+        c
+        for c in attempt["feedback"]
+        if c["status"] != "ok" and (c["key"] != "objection" or c["status"] == "wrong")
+    ]
 
 
 def progress(state):
@@ -405,14 +454,14 @@ def progress(state):
         ]
         last = independent[-1] if independent else None
         first = independent[0] if independent else None
-        gaps = (
-            [item for item in last["feedback"] if item["status"] != "ok"]
-            if last
-            else []
-        )
+        gaps = rule_gaps(last) if last else []
         fixed = []
         if first and last and first != last:
-            missing = {c["key"] for c in first["feedback"] if c["status"] != "ok"}
+            missing = {
+                c["key"]
+                for c in first["feedback"]
+                if c["key"] != "objection" and c["status"] != "ok"
+            }
             fixed = [
                 c["label"]
                 for c in last["feedback"]
@@ -421,14 +470,18 @@ def progress(state):
         result.append(
             {
                 "topic": topic,
-                "first_pass": bool(first and first["grade"] == "pass"),
-                "focus": [c["tip"] for c in gaps],
+                "first_pass": bool(first and not rule_gaps(first)),
+                "focus": [
+                    LESSONS[topic].tip if c["key"] == "objection" else c["tip"]
+                    for c in gaps
+                    if c["key"] != "objection" or len(gaps) == 1
+                ],
                 "fixed": fixed,
                 "title": LESSONS[topic].title,
                 "count": len(history),
-                "passed": sum(a["grade"] == "pass" for a in independent),
+                "passed": sum(not rule_gaps(a) for a in independent),
                 "independent": len(independent),
-                "mastered": bool(independent and independent[-1]["grade"] == "pass"),
+                "mastered": bool(last and not rule_gaps(last)),
             }
         )
     return result

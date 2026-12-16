@@ -129,29 +129,44 @@ function review(s) {
     ${s.next==='transfer'&&a.grade!=='unknown'?'<p>Теперь проверим этот навык в новой ситуации. В зачёт идёт самостоятельный ответ.</p>':''}
     <form>${button(next)}</form>`
 }
+function objectionCard(skill) {
+  if(!skill) return '<div class="panel"><strong>Работа с возражением</strong><p>В этом маршруте отдельного диалога с возражением не было.</p></div>'
+  const passed=skill.status==='ok'
+  const verdict=passed?'Получилось самостоятельно':skill.status==='missing'?'Вопрос остался без ответа':'Стоит повторить'
+  return `<div class="role-result ${passed?'panel ok':'target'}">
+    <small>Работа с возражением · ${safe(skill.title)}</small>
+    <h2>${verdict}</h2>
+    <p>Вопрос родителя<br>«${safe(skill.question)}»</p>
+    ${skill.quote?`<blockquote><small>Твои слова</small>${safe(skill.quote)}</blockquote>`:''}
+    ${passed?'':`<p>${safe(skill.tip)}</p>
+      <form><input type="hidden" name="recheck" value="objection">${button('Повторить диалог')}</form>`}
+    <small>Самостоятельных диалогов — ${skill.independent}. Здесь учитывается последний. Подсказки и задачи без возражения эту оценку не меняют.</small>
+  </div>`
+}
 function results(s) {
   const mastered=s.skills.filter(x=>x.mastered).length
   const first=s.skills.filter(x=>x.first_pass).length
   const enriched=s.skills.every(x=>Array.isArray(x.focus))
   return `<h1 class="long">${safe(s.name)}, итоги практики</h1>
-    <div class="panel"><strong>Подтверждено навыков · ${mastered} из ${s.skills.length}</strong>
+    <div class="panel"><strong>Знание правил · ${mastered} из ${s.skills.length}</strong>
     <progress max="${s.skills.length}" value="${mastered}"></progress>
     ${enriched?`<div class="trend"><span>С первой попытки <b>${first} из ${s.skills.length}</b></span><span>Сейчас <b>${mastered} из ${s.skills.length}</b></span></div>`:''}
     <small>В зачёт идёт последний самостоятельный ответ по каждой теме.</small></div>
+    ${objectionCard(s.objection)}
     ${s.skills.filter(skill=>skill.focus?.length).map(skill=>`<div class="target">
       <small>Следующая тренировка</small><h2>${safe(skill.title)}</h2>
-      ${coachingTips(s.attempts.findLast(a=>a.topic===skill.topic && a.kind!=='guided' && a.grade==='revise'))}
+      ${[...new Set(skill.focus)].map(tip=>`<p>${safe(tip)}</p>`).join('')}
       <form><input type="hidden" name="recheck" value="${safe(skill.topic)}">${button('Повторить без подсказок')}</form>
       </div>`).join('')}
     <h2>История по темам</h2>
     ${s.skills.map(skill=>`<details class="skill"><summary>${safe(skill.title)} <span class="${skill.mastered?'mastered':'pending'}">${skill.mastered?'✓ Освоено':'Повторить'}</span></summary>
       ${skill.fixed?.length?`<p class="gain">Теперь получается · ${safe(skill.fixed.join(' · '))}</p>`:''}
-      <p>Самостоятельно верно · ${skill.passed} из ${skill.independent}</p>
+      <p>Правила применены верно · ${skill.passed} из ${skill.independent}</p>
       ${s.attempts.filter(x=>x.topic===skill.topic).map((a,i)=>`<details class="attempt">
-        <summary>${i+1}. ${a.exchange?'Диалог с возражением':modes[a.kind]} · ${grades[a.grade]}</summary>
+        <summary>${i+1}. ${a.exchange?(a.kind==='recheck'?'Повтор диалога':'Диалог с возражением'):modes[a.kind]} · ${grades[a.grade]}</summary>
         ${thread(a)}${feedback(a)}</details>`).join('')}
     </details>`).join('')}
-    <p>${mastered===s.skills.length?'Все три навыка подтверждены без подсказок. Открой любую тему, чтобы посмотреть свои ответы.':'Открой тему, чтобы сравнить ответы и советы наставника.'}</p>
+    <p>${mastered===s.skills.length?'Все три правила применены без подсказок. Открой любую тему, чтобы посмотреть свои ответы.':'Открой тему, чтобы сравнить ответы и советы наставника.'}</p>
     ${handbook(s)}`
 }
 

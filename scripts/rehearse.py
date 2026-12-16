@@ -26,7 +26,17 @@ ROUTE = [
 ]
 
 
-def rehearse(client):
+FIRST = (
+    "Передайте куратору справку со сборов. Затем сыну нужно записаться на прокторинг."
+)
+REPEAT = [
+    (FIRST, None),
+    ("Понимаю, что вам хочется решить вопрос быстрее.", "revise"),
+    *ROUTE[2:],
+]
+
+
+def rehearse(client, repeat=False):
     def post(path, **params):
         response = client.post("/api/" + path, json=params)
         response.raise_for_status()
@@ -37,7 +47,7 @@ def rehearse(client):
         state = post(
             "next", revision=state["revision"], choice=choice, conversation=True
         )
-    for text, expected in ROUTE:
+    for text, expected in REPEAT if repeat else ROUTE:
         state = post("reply", revision=state["revision"], text=text)
         if client.get("/api/state").json() != state:
             raise RuntimeError("Progress lost")
@@ -63,15 +73,42 @@ def rehearse(client):
             flush=True,
         )
         if attempt["grade"] != expected or (
-            expected == "revise" and checks.get("recipient") != "missing"
+            expected == "revise"
+            and checks.get("objection" if repeat else "recipient") != "missing"
         ):
             raise RuntimeError("Unexpected assessment")
         state = post("next", revision=state["revision"])
     if state["stage"] != "result" or not all(s["mastered"] for s in state["skills"]):
         raise RuntimeError("Expected three mastered skills")
     process = state["skills"][0]
+    if repeat:
+        if state["objection"]["status"] != "missing" or not all(
+            s["first_pass"] for s in state["skills"]
+        ):
+            raise RuntimeError("Rule and dialogue scores should be independent")
+        state = post("next", revision=state["revision"], recheck="objection")
+        if state["task"]["parent"] == state["attempts"][0]["parent"]:
+            raise RuntimeError("Expected another client")
+        for text in [
+            FIRST,
+            "Сообщение тренера не заменяет справку от спортивной школы.",
+        ]:
+            state = post("reply", revision=state["revision"], text=text)
+        state = post("next", revision=state["revision"])
+        if (
+            state["stage"] != "result"
+            or state["objection"]["status"] != "ok"
+            or state["objection"]["independent"] != 2
+            or not all(s["mastered"] for s in state["skills"])
+        ):
+            raise RuntimeError("Unexpected recheck result")
+        print(
+            "Правила 3/3, ответ на возражение засчитан со второй самостоятельной попытки"
+        )
+        return
     if (
-        len(state["skills"]) != 3
+        state["objection"]["status"] != "ok"
+        or len(state["skills"]) != 3
         or sum(s["first_pass"] for s in state["skills"]) != 2
         or process["topic"] != "process"
         or process["independent"] != 2
@@ -90,13 +127,18 @@ if __name__ == "__main__":
         required=True,
         help="Send six requests to the configured AI service, excluding retries",
     )
+    parser.add_argument(
+        "--repeat",
+        action="store_true",
+        help="Include two further replies to retry a missed objection",
+    )
     parser.add_argument("--port", type=int, default=8026)
     args = parser.parse_args()
     with httpx.Client(
         base_url=f"http://127.0.0.1:{args.port}", timeout=90, trust_env=False
     ) as client:
         try:
-            rehearse(client)
+            rehearse(client, args.repeat)
         finally:
             if client.cookies:
                 client.delete("/api/state").raise_for_status()

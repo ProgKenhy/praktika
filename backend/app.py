@@ -19,7 +19,7 @@ from pydantic import BaseModel, Field, StrictInt, StrictBool
 from .mentor import answer
 from .model import ModelError
 from .course import COURSE, LESSONS, WORKSHOP, reference
-from .practice import ORDER, task_for, submit, progress, next_case
+from .practice import ORDER, task_for, submit, progress, next_case, objection_progress
 
 ROOT = Path(__file__).resolve().parents[1]
 DB = Path(os.getenv("PRAKTIKA_DB", ROOT / "data" / "sessions.sqlite"))
@@ -108,6 +108,7 @@ def present(rev, state):
         }
         view["workshop"] = WORKSHOP[unit.id]
     if state["stage"] == "result":
+        view["objection"] = objection_progress(state)
         view["handbook"] = [
             reference(topic) for topic in state.get("practice_order", ORDER)
         ]
@@ -215,7 +216,7 @@ class Move(BaseModel):
     revision: StrictInt
     choice: Choice | None = None
     conversation: StrictBool = False
-    recheck: Literal["product", "process", "promise"] | None = None
+    recheck: Literal["product", "process", "promise", "objection"] | None = None
 
 
 def current(request, revision):
@@ -251,14 +252,21 @@ def advance(move: Move, request: Request):
             if data["index"] == len(data["plan"]):
                 data["stage"] = "practice"
         case "result":
-            if not any(
-                s["topic"] == move.recheck and s["focus"] for s in progress(data)
-            ):
+            if move.recheck == "objection":
+                skill = objection_progress(data)
+                if not skill or skill["status"] == "ok":
+                    raise HTTPException(409, "Нет возражения для повторения.")
+                data["recheck"] = skill["topic"]
+                data["recheck_dialogue"] = True
+            elif any(s["topic"] == move.recheck and s["focus"] for s in progress(data)):
+                data["recheck"] = move.recheck
+            else:
                 raise HTTPException(409, "Выбери тему, которую нужно повторить.")
-            data["recheck"] = move.recheck
             data["stage"] = "practice"
         case "practice" if data.get("recheck"):
             data.pop("recheck")
+            data.pop("exchange", None)
+            data.pop("recheck_dialogue", None)
             data["stage"] = "result"
         case "review":
             following = next_case(data)

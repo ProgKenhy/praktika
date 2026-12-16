@@ -191,3 +191,53 @@ class DialogueTests(TestCase):
                         exchange={"first_reply": "правило", "text": "А для нас?"},
                     )
                     self.assertEqual(r["grade"], expected)
+
+    def test_missing_objection_survives_transfer_until_independent_dialogue(self):
+        def step(s, **args):
+            return self.post("next", revision=s["revision"], **args)
+
+        def reply(s, text):
+            return self.post("reply", revision=s["revision"], text=text)
+
+        self.grade.return_value = assessment("", "missing")
+        review = reply(reply(self.begin(), GOOD), "Спасибо за вопрос.")
+        self.assertTrue(review["skills"][0]["first_pass"])
+        self.assertEqual(review["next"], "guided")
+        self.grade.return_value = assessment()
+        guided = reply(step(review), GOOD + " " + FINAL)
+        self.grade.return_value = response()
+        current = step(reply(step(guided), GOOD))
+        for keys in [("retake", "reason"), ("slot", "navigation")]:
+            self.grade.return_value = (
+                {"checks": {key: {"status": "ok", "quote": "пример"} for key in keys}},
+                {"ms": 3},
+            )
+            current = step(reply(current, "пример"))
+        self.assertEqual(current["stage"], "result")
+        self.assertTrue(all(x["mastered"] for x in current["skills"]))
+        self.assertEqual(current["objection"]["status"], "missing")
+        self.assertEqual(current["objection"]["independent"], 1)
+        retry = step(current, recheck="objection")
+        self.assertTrue(retry["task"]["conversation"])
+        self.assertNotEqual(retry["task"]["parent"], review["attempts"][0]["parent"])
+        mid = reply(retry, GOOD)
+        summary = step(mid)
+        self.assertEqual(summary["objection"], current["objection"])
+        retry = step(summary, recheck="objection")
+        self.assertNotIn("exchange", retry["task"])
+        self.grade.return_value = assessment(QUESTION)
+        retry = step(reply(reply(retry, GOOD), FINAL))
+        self.assertEqual(retry["task"]["exchange"]["first_reply"], GOOD)
+        self.grade.return_value = assessment()
+        summary = step(reply(retry, FINAL))
+        self.assertEqual(summary["objection"]["independent"], 2)
+        self.assertEqual(summary["objection"]["quote"], FINAL)
+        self.assertEqual(summary["objection"]["status"], "ok")
+        self.assertEqual(self.client.get("/api/state").json(), summary)
+        self.assertEqual(
+            self.client.post(
+                "/api/next",
+                json={"revision": summary["revision"], "recheck": "objection"},
+            ).status_code,
+            409,
+        )

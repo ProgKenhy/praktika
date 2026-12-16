@@ -136,3 +136,7 @@ progress{width:100%;height:13px;accent-color:#35764a;display:block;margin:10px 0
   .thread .parent small{display:block;margin-left:0}
   .dialog-choice{padding:12px}
 }
+.role-result h2{margin:6px 0 12px}
+.role-result>small:last-child{display:block;margin-top:16px;line-height:1.55}
+.role-result blockquote small{display:block;margin-bottom:4px}
+.role-result{overflow-wrap:anywhere}
