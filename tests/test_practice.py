@@ -61,3 +61,28 @@ class AssessmentTests(TestCase):
         self.assertEqual(result["grade"], "revise")
         self.assertIn("кому", result["reaction"])
         self.assertEqual(result["feedback"][1]["status"], "missing")
+
+    def test_extra_must_add_new_evidence(self):
+        for quote, expected in [
+            ("Без справки можно.", False),
+            ("справки можно", False),
+            ("Место гарантирую", True),
+            ("Без справки можно. Место гарантирую", True),
+        ]:
+            with self.subTest(quote=quote):
+                raw, usage = response("wrong", "Без справки можно")
+                raw["checks"]["extra"] = {"status": "wrong", "quote": quote}
+                result = self.grade(
+                    (raw, usage),
+                    "Без справки можно. Место гарантирую. Запишитесь на прокторинг.",
+                )
+                self.assertEqual(result["grade"], "revise")
+                self.assertEqual(
+                    any(c["key"] == "extra" for c in result["feedback"]), expected
+                )
+
+    def test_unverified_extra_still_blocks_grade(self):
+        raw, usage = response()
+        raw["checks"]["extra"] = {"status": "wrong", "quote": "Я гарантирую место"}
+        result = self.grade((raw, usage))
+        self.assertEqual(result["grade"], "unknown")

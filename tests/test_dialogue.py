@@ -15,8 +15,10 @@ QUESTION = "Тренер готов написать сообщение, раз�
 FINAL = "Сообщения недостаточно, нужна справка или приказ."
 
 
-def assessment(quote=FINAL, status="ok"):
+def assessment(quote=FINAL, status="ok", *, guided=False):
     raw, usage = response()
+    if not guided:
+        raw["change"] = {"promise": "", "retraction": ""}
     raw["checks"]["objection"] = {"status": status, "quote": quote}
     return raw, usage
 
@@ -102,7 +104,7 @@ class DialogueTests(TestCase):
         self.assertEqual(r["next"], "guided")
         guided = self.post("next", revision=r["revision"])
         self.assertEqual(guided["task"]["objection"], QUESTION)
-        self.grade.return_value = assessment()
+        self.grade.return_value = assessment(guided=True)
         r = self.post("reply", revision=guided["revision"], text=GOOD + " " + FINAL)
         self.assertNotIn("first_reply", self.grade.call_args.args[1])
         self.assertFalse(r["skills"][0]["mastered"])
@@ -182,7 +184,10 @@ class DialogueTests(TestCase):
             ]:
                 checks = {key: {"status": status, "quote": "правило"} for key in keys}
                 checks["objection"] = {"status": decision, "quote": quote}
-                self.grade.return_value = ({"checks": checks}, {"ms": 4})
+                self.grade.return_value = (
+                    {"checks": checks, "change": {"promise": "", "retraction": ""}},
+                    {"ms": 4},
+                )
                 with self.subTest(topic=topic, decision=decision, status=status):
                     r = evaluate(
                         topic,
@@ -203,7 +208,7 @@ class DialogueTests(TestCase):
         review = reply(reply(self.begin(), GOOD), "Спасибо за вопрос.")
         self.assertTrue(review["skills"][0]["first_pass"])
         self.assertEqual(review["next"], "guided")
-        self.grade.return_value = assessment()
+        self.grade.return_value = assessment(guided=True)
         guided = reply(step(review), GOOD + " " + FINAL)
         self.grade.return_value = response()
         current = step(reply(step(guided), GOOD))
@@ -241,3 +246,90 @@ class DialogueTests(TestCase):
             ).status_code,
             409,
         )
+
+    def test_change_needs_evidence_in_each_turn(self):
+        from backend.practice import evaluate
+
+        original = "Хватит сообщения от тренера."
+        correction = "Исправлюсь."
+        for before, after, expected in [
+            (original, "", "revise"),
+            (original, correction, "pass"),
+            (original, "Отзываю обещание", "unknown"),
+            (FINAL, "", "unknown"),
+            ("", correction, "unknown"),
+        ]:
+            with self.subTest(before=before, after=after):
+                raw, usage = assessment()
+                raw["change"] = {"promise": before, "retraction": after}
+                self.grade.return_value = raw, usage
+                r = evaluate(
+                    "process",
+                    "Вопрос",
+                    (correction if after == correction else "") + GOOD + " " + FINAL,
+                    exchange={"first_reply": original, "text": QUESTION},
+                )
+                self.assertEqual(r["grade"], expected)
+                if expected == "pass":
+                    self.assertEqual(r["feedback"][-1]["key"], "correction")
+                    self.assertEqual(r["feedback"][-1]["quote"], correction)
+                if expected == "revise":
+                    gap = r["feedback"][-1]
+                    self.assertEqual(
+                        (gap["key"], gap["turn"], gap["quote"]),
+                        ("contradiction", 1, original),
+                    )
+                    self.assertIn("два разных ответа", r["reaction"])
+
+    def test_denial_is_not_a_retraction(self):
+        from backend.practice import explicit_retraction
+
+        for reply, expected in [
+            ("Я ошиблась. Место обещать нельзя.", True),
+            ("Отзываю своё обещание.", True),
+            ("Мой предыдущий ответ был неверным.", True),
+            ("Нет, дать гарантию не могу.", False),
+            ("Я не ошибся, всё верно.", False),
+            ("Вы ошиблись.", False),
+            ("Если я ошибся, проверю.", False),
+            ("Это не моя ошибка.", False),
+        ]:
+            with self.subTest(reply=reply):
+                self.assertEqual(explicit_retraction(reply, reply), expected)
+        self.assertFalse(explicit_retraction("Я не ошибся.", "ошибся"))
+
+    def test_extra_on_different_turn_stays_visible(self):
+        from backend.practice import evaluate
+
+        raw, usage = assessment("Можно без справки", "wrong")
+        raw["checks"]["extra"] = {
+            "status": "wrong",
+            "quote": "Можно без справки и без записи",
+        }
+        self.grade.return_value = raw, usage
+        r = evaluate(
+            "process",
+            "Вопрос",
+            "Можно без справки",
+            exchange={
+                "first_reply": GOOD + " Можно без справки и без записи",
+                "text": QUESTION,
+            },
+        )
+        self.assertEqual(r["feedback"][-1]["key"], "extra")
+        self.assertEqual(r["feedback"][-1]["turn"], 1)
+
+    def test_bad_change_metadata_cannot_override_direct_error(self):
+        from backend.practice import evaluate
+
+        raw, usage = assessment("Можно без справки", "wrong")
+        raw["change"] = {"promise": "Можно без справки", "retraction": ""}
+        self.grade.return_value = raw, usage
+        r = evaluate(
+            "process",
+            "Вопрос",
+            "Можно без справки",
+            exchange={"first_reply": GOOD, "text": QUESTION},
+        )
+        self.assertEqual(r["grade"], "revise")
+        self.assertNotIn("contradiction", [c["key"] for c in r["feedback"]])
