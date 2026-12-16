@@ -163,6 +163,14 @@ OBJECTION = Criterion(
 
 
 def validate_checks(raw, criteria, *, classify=False, dialogue=False):
+    # The provider sometimes emits extra beside checks. Never drop it or
+    # overwrite an existing extra. Apply the same strict schema in both cases.
+    if "extra" in raw and isinstance(raw.get("checks"), dict):
+        if "extra" in raw["checks"]:
+            raise ModelError("invalid extra")
+        raw = dict(raw)
+        extra = raw.pop("extra")
+        raw["checks"] = {**raw["checks"], "extra": extra}
     if classify:
         checks = raw.get("checks")
         item = checks.get("objection") if isinstance(checks, dict) else None

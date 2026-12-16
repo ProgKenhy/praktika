@@ -86,3 +86,25 @@ class AssessmentTests(TestCase):
         raw["checks"]["extra"] = {"status": "wrong", "quote": "Я гарантирую место"}
         result = self.grade((raw, usage))
         self.assertEqual(result["grade"], "unknown")
+
+
+class ExtraTests(TestCase):
+    def test_root_extra_is_never_lost(self):
+        text = GOOD + " Гарантирую место."
+        for status, grade in [("wrong", "revise"), ("unclear", "unknown")]:
+            raw, stats = response()
+            raw["extra"] = {
+                "status": status,
+                "quote": "Гарантирую место" if status == "wrong" else "",
+            }
+            with patch("backend.practice.complete", return_value=(raw, stats)):
+                result = evaluate("process", CASES["process"].question, text)
+            self.assertEqual(result["grade"], grade)
+            self.assertEqual(result["feedback"][-1]["key"], "extra")
+
+    def test_ambiguous_extra_is_rejected(self):
+        raw, stats = response()
+        raw["extra"] = raw["checks"]["extra"] = {"status": "unclear", "quote": ""}
+        with patch("backend.practice.complete", return_value=(raw, stats)):
+            with self.assertRaises(ModelError):
+                evaluate("process", CASES["process"].question, GOOD)
