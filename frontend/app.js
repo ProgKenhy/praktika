@@ -8,7 +8,7 @@ const options = (key, items) => items.map((item, i) =>
 let current
 async function api(path, body, method='POST') {
   const controller = new AbortController()
-  const timer = setTimeout(()=>controller.abort(), ['reply','question','coach'].includes(path)?100000:10000)
+  const timer = setTimeout(()=>controller.abort(), ['reply','question','coach','campaign'].includes(path)?100000:10000)
   let res, data
   try {
     res = await fetch('/api/'+path, {method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:controller.signal})
@@ -48,6 +48,7 @@ async function sendReply(revision,text,pending,topic) {
 let busy=false, sending='', waitingFor=''
 function syncControls(){
   document.querySelectorAll('button:not([data-go])').forEach(el=>el.disabled=busy)
+  if($('copyForm'))for(const el of $('copyForm').querySelectorAll('input,textarea'))el.readOnly=busy&&sending===page
   const field=$('draft')||$('consultText')
   if(field)field.readOnly=busy && sending===page
   const progress=$('coachProgress')
@@ -218,12 +219,17 @@ function screen(s) {
   switch(s.stage) {
     case 'intro':
       return `<h1>Твоя первая смена</h1>
-      <p>Три семьи ждут ответа. Выбери, кому написать первым. Я помогу найти правило и разберу твой разговор с родителем.</p>
-      <form id="start"><label for="name">Как тебя называть?</label>
+      <p>Выбери, с чего начать. Между ролями можно переключаться в любой момент.</p>
+      <form id="start">
+      <div class="role-pick">
+        <label><input type="radio" name="role" value="inbox" checked><b>Продажи</b><span>Переговоры с семьями и разбор диалога</span></label>
+        <label><input type="radio" name="role" value="studio"><b>Маркетинг</b><span>Бриф, макет рекламы и редактура с ИИ</span></label>
+      </div>
+      <label for="name">Как тебя называть?</label>
       <input id="name" name="name" type="text" maxlength="32" autocomplete="off" required placeholder="Например, Саша">
       <small>Для демо выбери псевдоним. Вопросы и ответы получает внешний ИИ. Используй вымышленные данные.</small>
-      <fieldset><legend>Как давно ты работаешь в продажах?</legend>
-      ${options('experience',['Впервые в продажах','До года','Больше года'])}</fieldset>
+      <fieldset><legend>Какой у тебя опыт в этой роли?</legend>
+      ${options('experience',['Впервые в продажах','До года','Больше года']).replace('>Впервые в продажах','>Начинаю')}</fieldset>
       ${button('Открыть входящие')}</form>`
     case 'quiz':
       return `<h1 class="long">${safe(s.quiz.question)}</h1>
@@ -261,20 +267,23 @@ function render(s) {
   document.body.classList.toggle('intro',intro)
   $('restart').hidden=intro
   $('desk').hidden=intro
+  $('roles').hidden=intro
+  document.body.classList.remove('studio','sales-home')
   if(intro) {
     drafts.clear()
+    campaigns.clear()
     returnTo=''
     library=null
     page='inbox'
     $('view').hidden=false
     $('workspace').hidden=true
     $('workspace').replaceChildren()
-    $('step').textContent='Отдел продаж · Онлайн Гимназия №1'
+    $('step').textContent='Знакомство · Онлайн Гимназия №1'
     $('view').innerHTML=screen(s)
     window.scrollTo(0,0)
     return
   }
-  if(started) page=current.revision===0?'inbox':location.hash.slice(1) || (s.answers.length?'course':'inbox')
+  if(started) page=location.hash.slice(1) || (s.answers.length?'course':'inbox')
   $('view').innerHTML=screen(s)
   if($('message')) $('message').value=drafts.get('course')||''
   showPage(page)
@@ -413,17 +422,26 @@ function mentor(){
 function showPage(key){
   const t=current.inbox.find(x=>x.topic===key)
   if(key==='mentor' && page!=='mentor')returnTo=(page==='live'||Object.hasOwn(subjects,page))?page:current.coach?.scene?'live':''
-  page=(t || key==='live' || Object.hasOwn(tabs,key))?key:'inbox'
+  const marketing=isStudio(key)
+  page=(marketing || t || key==='live' || Object.hasOwn(tabs,key))?key:'inbox'
+  document.body.classList.toggle('studio',marketing)
+  document.body.classList.toggle('sales-home',page==='inbox')
+  for(const el of $('roles').children)el.setAttribute('aria-pressed',String((el.dataset.go==='studio')===marketing))
   history.replaceState(null,'','#'+page)
   const course=page==='course'
   $('view').hidden=!course
   $('workspace').hidden=course
   $('error').textContent=''
-  $('desk').innerHTML=Object.entries(tabs).map(([k,title])=>
-    `<button data-go="${k}" ${k===((t||page==='live')?'inbox':page)?'aria-current="page"':''}>${title}</button>`).join('')
-  $('step').textContent=course?'Мой план · '+(current.stage==='review'?'Разбор':labels[steps.indexOf(current.stage)]):
+  const active=marketing?(studioTabs[page]?page:'studio'):((t||page==='live')?'inbox':page)
+  $('desk').innerHTML=Object.entries(marketing?studioTabs:tabs).map(([k,title])=>
+    `<button data-go="${k}" ${k===active?'aria-current="page"':''}>${title}</button>`).join('')
+  $('step').textContent=marketing?'Маркетинг · Учебные данные':course?'Мой план · '+(current.stage==='review'?'Разбор':labels[steps.indexOf(current.stage)]):
     page==='live'?'Свободная тренировка':t?'Тренировка · Без зачёта':tabs[page]+' · Школьный тариф'
-  $('workspace').innerHTML=course?'':page==='live'?live():t?family(t):page==='inbox'?inbox():page==='mentor'?mentor():journal()
+  $('workspace').innerHTML=marketing?studioPage(page):course?'':page==='live'?live():t?family(t):page==='inbox'?inbox():page==='mentor'?mentor():journal()
+  if($('copyForm')){
+    preview($('copyForm'))
+    if($('editAgain'))$('editAgain').onclick=()=>$('copyForm').elements.body.focus()
+  }
   if(page==='mentor'||page==='live'){
     const form=$('workspace').querySelector('form')
     form.insertAdjacentHTML('beforeend','<small id="coachProgress" role="status"></small>')
@@ -445,6 +463,15 @@ async function loadLibrary(){
   } catch(e) { target.textContent=e.message }
 }
 function navigate(e){
+  const restore=e.target.closest('[data-restore]')
+  if(restore){
+    const key=restore.dataset.restore, work=current.campaigns[key]
+    if((campaigns.has(key)||work.draft) && !confirm('Открыть копию этой версии в редакторе? Текущий черновик в этой вкладке будет заменён.'))return
+    campaigns.set(key,{...work.versions.at(-1-Number(restore.dataset.index)).draft})
+    history.pushState(null,'','#'+key)
+    showPage(key)
+    return
+  }
   const reset=e.target.closest('[data-reset]')?.dataset.reset
   if(reset){
     if(confirm(reset==='discard'?'Удалить незавершённый разговор?':'Удалить переписку наставника, свободную тренировку и её разборы? Личный план останется.'))coachAction(reset)
@@ -456,12 +483,19 @@ function navigate(e){
   showPage(dest)
 }
 if($('desk')){
-  $('desk').onclick=$('workspace').onclick=navigate
+  $('roles').onclick=$('desk').onclick=$('workspace').onclick=navigate
   window.onpopstate=()=>{if(current?.inbox)showPage(location.hash.slice(1))}
-  $('workspace').oninput=e=>{if(e.target.matches('textarea')) drafts.set(page,e.target.value)}
+  $('workspace').oninput=e=>{
+    if(e.target.form?.id==='copyForm')editCampaign(e.target.form)
+    else if(e.target.matches('textarea'))drafts.set(page,e.target.value)
+  }
   $('view').oninput=e=>{if(e.target.id==='message')drafts.set('course',e.target.value)}
   $('workspace').onsubmit=e=>{
     e.preventDefault()
+    if(e.target.id==='copyForm'){
+      if(!busy)submitCampaign(e.target,e.submitter?.value||'save')
+      return
+    }
     const dest=page, field=e.target.querySelector('textarea'), text=field.value
     if(field.readOnly || busy)return
     if(dest==='mentor')return coachAction('ask',text)
@@ -483,6 +517,11 @@ if($('desk')){
   }
 }
 $('view').onchange = e => {
+  if(e.target.name==='role'){
+    const marketing=e.target.value==='studio'
+    $('start').querySelector('.primary').textContent=marketing?'Открыть студию':'Открыть входящие'
+    $('start').querySelector('[name=experience]').value=marketing?'Впервые в маркетинге':'Впервые в продажах'
+  }
   if(e.target.name!=='workshop') return
   const w=current.workshop
   const correct=Number(e.target.value)===w.correct
@@ -526,7 +565,14 @@ $('view').onsubmit = e => {
   }
   if(form.id==='plan') payload.conversation=payload.conversation==='on'
   if(form.id==='quiz') payload.choice=Number(payload.choice)
-  run(async()=>render(await (form.id==='start'?api('start',payload):api('next',{...payload,revision:current.revision}))))
+  run(async()=>{
+    if(form.id==='start'){
+      const {role,...profile}=payload
+      const started=await api('start',profile)
+      history.replaceState(null,'','#'+role)
+      render(started)
+    }else render(await api('next',{...payload,revision:current.revision}))
+  })
 }
 $('restart').onclick=()=> {
   if(confirm('Удалить прогресс в этом браузере и начать сначала?')) run(async()=>{

@@ -18,6 +18,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, StrictInt, StrictBool
 
 from .coach import advise, rehearse
+from .marketing import Campaign, BRIEFS, assess
 from .mentor import answer
 from .model import ModelError
 from .course import COURSE, LESSONS, WORKSHOP, reference
@@ -102,7 +103,7 @@ def save(sid, rev, state):
 
 
 def present(rev, state):
-    view = {"revision": rev, **state}
+    view = {"revision": rev, **state, "briefs": BRIEFS}
     view.pop("exchange", None)
     view.pop("chats", None)
     view["inbox"] = [
@@ -188,7 +189,9 @@ def state(request: Request):
 
 class Profile(BaseModel):
     name: str = Field(min_length=1, max_length=32, pattern=r"^[a-zA-Zа-яА-ЯёЁ .-]+$")
-    experience: Literal["Впервые в продажах", "До года", "Больше года"]
+    experience: Literal[
+        "Впервые в продажах", "Впервые в маркетинге", "До года", "Больше года"
+    ]
 
 
 @app.post("/api/start")
@@ -381,6 +384,45 @@ def assess_reply(message, sid, rev, data):
     return save(sid, rev, data)
 
 
+@app.post("/api/campaign")
+def campaign(message: Campaign, request: Request):
+    with pending_reply(request.cookies.get(COOKIE), message.revision):
+        sid, rev, data = current(request, message.revision)
+        work = data.setdefault("campaigns", {}).setdefault(
+            message.brief, {"versions": []}
+        )
+        draft = message.model_dump(include={"title", "body", "cta"})
+        if message.action == "review":
+            if any(len(part) < 2 for part in draft.values()):
+                raise HTTPException(
+                    422, "Заполни заголовок, текст и призыв к действию."
+                )
+            versions = work["versions"]
+            if versions and versions[-1]["draft"] == draft:
+                raise HTTPException(
+                    409,
+                    "Эта версия уже разобрана. Внеси изменения перед повторной проверкой.",
+                )
+            allow_inference(sid)
+            try:
+                result = assess(message, versions[-1] if versions else None)
+            except ModelError as error:
+                logging.getLogger(__name__).warning(
+                    "campaign failed: %s", error.category
+                )
+                if error.category in {"demo limit", "OpenRouter limit"}:
+                    raise HTTPException(
+                        429, "Лимит ИИ исчерпан. Можно сохранить черновик."
+                    ) from None
+                raise HTTPException(
+                    503,
+                    "Не удалось проверить текст. Сохрани черновик или попробуй ещё раз.",
+                ) from None
+            work["versions"] = [*versions, {"draft": draft, "review": result}][-3:]
+        work["draft"] = draft
+        return save(sid, rev, data)
+
+
 class CoachAction(BaseModel):
     revision: StrictInt
     action: Literal["ask", "create", "say", "finish", "discard", "forget"]
@@ -412,7 +454,9 @@ def coach(message: CoachAction, request: Request):
             else:
                 rehearse(data, action, text)
         except ModelError as error:
-            logging.getLogger(__name__).warning("coach %s failed: %s", action, error.category)
+            logging.getLogger(__name__).warning(
+                "coach %s failed: %s", action, error.category
+            )
             if error.category in {"demo limit", "OpenRouter limit"}:
                 raise HTTPException(
                     429, "Лимит ИИ исчерпан. История сохранена."

@@ -181,3 +181,116 @@ body:not(.intro) section{align-self:start;padding:38px 8%}
 .advice{white-space:pre-wrap}
 [data-reset]{font-size:14px;color:var(--dim)}
 #coachProgress:not(:empty){display:block;padding:12px 0;font-weight:650}
+
+/* Specialties and the campaign studio */
+#roles:not([hidden]){display:flex;gap:4px;padding:4px;border:1px solid #d5dfd1;background:white;border-radius:32px;margin-left:auto}
+#roles button{padding:10px 20px;min-height:44px;border-radius:28px;font-size:15px}
+#roles button[aria-pressed=true]{background:var(--ink);color:var(--lime)}
+#roles+#restart{margin-left:10px}
+.role-pick,.brief-grid,.studio-layout,.campaign,.stats{display:grid;gap:16px}
+.role-pick{grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:14px}
+.role-pick label{padding:16px;border:1px solid var(--line);border-radius:16px;cursor:pointer;background:#fafbf8}
+.role-pick input{float:right}
+.role-pick span{display:block;font-size:14px;font-weight:400;margin-top:8px}
+.role-pick label:has(:checked){box-shadow:0 0 0 2px var(--ink);background:#e8f9cf}
+.role-pick label:last-child:has(:checked){background:#ece8ff}
+.role-pick label:focus-within{outline:2px solid #8978ce;outline-offset:3px}
+#start fieldset{display:flex;gap:8px;flex-wrap:wrap}
+#start .option{margin:0;gap:7px;padding:10px 12px;font-size:14px}
+.studio main{grid-template-columns:22% minmax(0,1fr)}
+.studio aside{background:#eeecf9}
+.studio .art{display:none}
+.studio #desk:before{content:'Студия';font-size:22px;font-weight:750;margin:12px 16px}
+.studio #desk [aria-current=page]{background:#352f59;color:#fff}
+.studio:not(.intro) section{padding:35px 4.5%}
+.studio .eyebrow,.studio small{color:#5d5680}
+.studio h1{font-size:clamp(28px,3vw,42px)}
+.brief-grid{grid-template-columns:repeat(3,minmax(0,1fr));margin:28px 0}
+.brief,.poster{display:flex;flex-direction:column;text-align:left;background:#fff;border-radius:18px;border:1px solid #e1e2e8;overflow:hidden;padding:0;box-shadow:0 5px 16px #23255008}
+.brief:hover{border-color:#8984ba;box-shadow:0 6px 25px #3028701a}
+.brief span{display:flex;flex-direction:column;flex:1;padding:18px;font-size:15px;font-weight:400;line-height:1.45}
+.brief strong{font-size:21px;line-height:1.15;margin:10px 0 14px;letter-spacing:-.03em}
+.brief b{margin-top:auto;padding-top:24px;color:#51449c}
+.cover{width:100%;display:block;border-radius:14px}
+.brief .cover,.poster .cover{border-radius:0}
+.cover.sport{background:#bfddfc}
+.cover.move{background:#a6e3d5}
+.cover.lab{background:#413a71}
+.studio-layout{grid-template-columns:1.1fr 1fr;gap:28px;margin-top:28px}
+.studio-layout>div,.campaign>div{min-width:0}
+.studio details,.critique{background:#f4f3fc}
+.studio-layout p{margin:4px 0 14px}
+.studio form input,.studio form textarea{margin-top:5px;font-weight:400;font-size:16px}
+.studio form label{margin:16px 0}
+.studio .primary,#proofCta{background:#413970;color:white}
+.studio .primary:hover{background:#574d93}
+.proof{background:#f3f5ef;padding:20px;border-radius:18px;position:sticky;top:24px}
+.poster{margin:15px 0;overflow-wrap:anywhere}
+.poster>div{padding:18px}
+.poster h2{line-height:1.2;margin:0 0 10px}
+.poster p{font-size:15px;white-space:pre-wrap}
+#proofCta{display:block;text-align:center;padding:11px 12px;border-radius:12px;font-size:15px}
+.campaign{grid-template-columns:minmax(135px,28%) minmax(0,1fr);padding:24px 0;border-top:1px solid var(--line);gap:24px}
+.campaign h2{margin:0 0 12px}
+.campaign .cover{margin-bottom:12px}
+.stats{grid-template-columns:repeat(3,1fr);gap:6px;margin:18px 0}
+.stats span{font-size:12px}
+.stats b{display:block;font-size:22px;color:#51449c}
+.critique{padding:20px;border-radius:18px}
+.critique p:last-child{margin-bottom:0}
+@media(min-width:961px){
+ body:not(.intro){width:min(1250px,94%)}
+ .sales-home main{grid-template-columns:25% minmax(0,1fr)}
+ .sales-home:not(.intro) section{padding:38px 5%}
+ .sales-home #workspace{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+ .sales-home #workspace>h1,.sales-home #workspace>p,.sales-home #workspace>.route{grid-column:1/-1;margin:0}
+ .sales-home #workspace>p{margin-bottom:10px}
+ .sales-home .mail,.sales-home .live-entry{margin:0;padding:24px;min-height:205px}
+ .sales-home .mail b{font-size:19px;letter-spacing:-.03em}
+ .sales-home .live-entry{background:radial-gradient(circle at 100% 0%,#387257 0 50px,transparent 51px),radial-gradient(circle at 100% 0%,#295941 0 90px,transparent 91px),#17392f}
+ .sales-home .live-entry strong{font-size:23px;display:block;max-width:230px;line-height:1.15;margin-bottom:12px}
+}
+@media(max-width:960px){
+ .studio main{display:block}
+ .studio #desk:not([hidden]){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:5px}
+ .studio #desk:before{display:none}
+ .studio #desk button{text-align:center}
+ .studio aside{position:sticky;top:0;z-index:2}
+ .studio .proof{top:72px}
+ .studio:not(.intro) section{padding:24px 3%}
+ .brief-grid{gap:10px}
+ .brief span{padding:12px}
+}
+@media(max-width:760px){
+ header:has(#roles:not([hidden])){height:auto;flex-wrap:wrap;padding:12px 0;gap:10px}
+ #roles:not([hidden]){order:3;margin:0;width:100%}
+ #roles button{flex:1;font-size:14px;padding:7px}
+ #roles+#restart{margin-left:auto}
+ .studio-layout,.campaign{grid-template-columns:minmax(0,1fr);gap:16px}
+ .studio .proof{position:static}
+ .brief-grid{grid-template-columns:1fr;margin:18px 0}
+ .brief{display:grid;grid-template-columns:34% 1fr;align-items:start;background:#f8f8fd}
+ .brief strong{font-size:18px;margin:4px 0 8px}
+ .brief b{padding-top:12px}
+ .brief .cover{width:100%;height:100%;max-height:240px}
+ .role-pick{gap:8px}
+ .role-pick label{padding:10px;font-size:14px}
+ .role-pick span{font-size:13px}
+ .role-pick input{float:none;display:block;margin-bottom:6px}
+ .stats{display:flex;flex-wrap:wrap;justify-content:space-between}
+ .campaign .cover{max-height:145px}
+ .studio .back,.studio .route{scroll-margin:80px}
+}
+
+#copyHint:not(:empty){background:#fff0d5;color:#714016;border-radius:12px;padding:12px;font-size:14px;margin-top:12px}
+.studio input,.studio textarea,.studio summary,.studio button{scroll-margin-block:86px}
+@media(max-width:760px){
+ .studio .brief .cover{height:auto;align-self:center;max-height:none;border-radius:10px}
+ .studio .brief{padding-left:9px}
+ .studio .brief span{padding:14px 10px}
+ .studio .brief strong{font-size:17px}
+}
+#copyChanges:not(:empty){border-top:1px solid #d5dfd1;margin-top:12px;padding-top:12px;font-size:14px}
+#copyChanges b,#copyChanges del,#copyChanges ins{display:block;margin-top:6px;white-space:pre-wrap}
+#copyChanges del{color:#874416;background:#ffe9db}
+#copyChanges ins{color:#235135;background:#e2f5ce;text-decoration:none}
