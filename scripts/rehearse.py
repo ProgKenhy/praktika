@@ -1,6 +1,7 @@
 """Rehearse the jury route against a running local service using synthetic data."""
 
 import argparse
+from time import monotonic
 
 import httpx
 
@@ -36,9 +37,48 @@ REPEAT = [
 ]
 
 
+def check_profile(origin):
+    with httpx.Client(base_url=origin, timeout=10, trust_env=False) as other:
+        try:
+            state = (
+                other.post("/api/start", json={"name": "Саша", "experience": "До года"})
+                .raise_for_status()
+                .json()
+            )
+            for choice in [0, 0, 2, None]:
+                state = (
+                    other.post(
+                        "/api/next",
+                        json={"revision": state["revision"], "choice": choice},
+                    )
+                    .raise_for_status()
+                    .json()
+                )
+            if state["lesson"]["id"] != "product":
+                raise RuntimeError("Unexpected lesson for Sasha")
+            print("Саша ·", state["lesson"]["title"])
+        finally:
+            if other.cookies:
+                other.delete("/api/state").raise_for_status()
+
+
 def rehearse(client, repeat=False):
+    if client.get("/healthz").raise_for_status().json() != {"ok": True}:
+        raise RuntimeError("Health check failed")
+    for path in ["/", "/style.css", "/app.js", "/evidence.js"]:
+        client.get(path).raise_for_status()
+    check_profile(client.base_url)
+    timings = []
+
     def post(path, **params):
+        start = monotonic()
         response = client.post("/api/" + path, json=params)
+        if path == "reply":
+            timings.append(monotonic() - start)
+            print(
+                f"Ход {len(timings)} · {timings[-1]:.2f} с · HTTP {response.status_code}",
+                flush=True,
+            )
         response.raise_for_status()
         return response.json()
 
@@ -47,6 +87,10 @@ def rehearse(client, repeat=False):
         state = post(
             "next", revision=state["revision"], choice=choice, conversation=True
         )
+        if state["stage"] == "lesson":
+            if state["lesson"]["id"] != "process" or not state["workshop"]:
+                raise RuntimeError("Unexpected lesson for Lena")
+            print("Лена ·", state["lesson"]["title"])
     for text, expected in REPEAT if repeat else ROUTE:
         state = post("reply", revision=state["revision"], text=text)
         if client.get("/api/state").json() != state:
@@ -63,6 +107,8 @@ def rehearse(client, repeat=False):
                 raise RuntimeError("Unexpected intermediate assessment")
             continue
         attempt = state["attempts"][-1]
+        if not attempt["sources"]:
+            raise RuntimeError("No reference")
         checks = {x["key"]: x["status"] for x in attempt["feedback"]}
         print(
             attempt["usage"].get("requests"),
@@ -80,6 +126,11 @@ def rehearse(client, repeat=False):
         state = post("next", revision=state["revision"])
     if state["stage"] != "result" or not all(s["mastered"] for s in state["skills"]):
         raise RuntimeError("Expected three mastered skills")
+    if client.get("/api/state").json() != state or not state["handbook"]:
+        raise RuntimeError("Results or handbook missing")
+    print(
+        f"Ожидание {len(timings)} ответов · всего {sum(timings):.2f} с · максимум {max(timings):.2f} с"
+    )
     process = state["skills"][0]
     if repeat:
         if state["objection"]["status"] != "missing" or not all(
@@ -135,10 +186,14 @@ if __name__ == "__main__":
     parser.add_argument("--port", type=int, default=8026)
     args = parser.parse_args()
     with httpx.Client(
-        base_url=f"http://127.0.0.1:{args.port}", timeout=90, trust_env=False
+        base_url=f"http://127.0.0.1:{args.port}", timeout=110, trust_env=False
     ) as client:
         try:
+            start = monotonic()
             rehearse(client, args.repeat)
         finally:
             if client.cookies:
                 client.delete("/api/state").raise_for_status()
+        if client.get("/api/state").json() != {"stage": "intro"}:
+            raise RuntimeError("Session reset failed")
+        print(f"Автоматическая репетиция со сбросом · {monotonic() - start:.2f} с")
