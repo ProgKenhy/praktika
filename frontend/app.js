@@ -8,7 +8,7 @@ const options = (key, items) => items.map((item, i) =>
 let current
 async function api(path, body, method='POST') {
   const controller = new AbortController()
-  const timer = setTimeout(()=>controller.abort(), ['reply','question'].includes(path)?100000:10000)
+  const timer = setTimeout(()=>controller.abort(), ['reply','question','coach'].includes(path)?100000:10000)
   let res, data
   try {
     res = await fetch('/api/'+path, {method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:controller.signal})
@@ -45,12 +45,14 @@ async function sendReply(revision,text,pending,topic) {
     clearTimeout(slow)
   }
 }
-let busy=false, sending=''
+let busy=false, sending='', waitingFor=''
 function syncControls(){
   document.querySelectorAll('button:not([data-go])').forEach(el=>el.disabled=busy)
   const field=$('draft')||$('consultText')
   if(field)field.readOnly=busy && sending===page
-  if($('busy'))$('busy').textContent=busy && current?.inbox?
+  const progress=$('coachProgress')
+  if(progress)progress.textContent=busy && sending===page?waitingFor:''
+  if($('busy'))$('busy').textContent=busy && current?.inbox && !progress?.textContent?
     'Жду ответ. Пока можно читать правила и готовить другие сообщения.':''
 }
 async function run(action) {
@@ -60,7 +62,7 @@ async function run(action) {
   syncControls()
   try { await action() }
   catch(e) { $('error').textContent=e.message }
-  finally {busy=false; sending='';syncControls()}
+  finally {busy=false; sending='';waitingFor='';syncControls()}
 }
 const modes = {initial:'Самостоятельно',guided:'С подсказкой',transfer:'Новая ситуация',recheck:'Повторная проверка'}
 const grades = {pass:'Верно',revise:'Нужно уточнить',unknown:'Без оценки'}
@@ -250,7 +252,7 @@ function screen(s) {
 }
 const tabs={inbox:'Входящие',mentor:'Наставник',course:'Мой план',journal:'История'}
 const subjects={process:'Пропуск из-за сборов',product:'Ещё одна попытка',promise:'Запись на пятницу'}
-let page='inbox', library, mentorHistory=[], returnTo=''
+let page='inbox', library, returnTo=''
 const drafts=new Map()
 function render(s) {
   const started=!current || current.stage==='intro'
@@ -262,7 +264,6 @@ function render(s) {
   if(intro) {
     drafts.clear()
     returnTo=''
-    mentorHistory=[]
     library=null
     page='inbox'
     $('view').hidden=false
@@ -278,9 +279,78 @@ function render(s) {
   if($('message')) $('message').value=drafts.get('course')||''
   showPage(page)
 }
+function liveEntry(){
+  const scene=current.coach?.scene
+  return `<button class="live-entry" data-go="live">
+    <strong>${scene?'Продолжить разговор · '+safe(scene.opening.parent):'Придумать свою ситуацию'}</strong>
+    <span>${scene?safe(scene.turns.at(-1)?.parent||scene.opening.text):'Опиши сложный случай. ИИ сыграет родителя, а ты решишь, когда закончить.'}</span>
+  </button>`
+}
+function transcript(scene){
+  return parentCard(scene.opening,scene.opening.text)+
+    (scene.count>12?'<small>Показаны последние 12 обменов репликами.</small>':'')+
+    scene.turns.map(t=>`<div class="reply">${safe(t.manager)}</div>${t.parent?parentCard(scene.opening,t.parent):''}`).join('')
+}
+function summary(item){
+  return `<div class="panel"><strong>Разбор наставника</strong>
+    <blockquote>«${safe(item.review.quote)}»</blockquote>
+    <p>${safe(item.review.text)}</p><strong>В следующий раз</strong>
+    <p>${safe(item.review.focus)}</p></div>${referenceCard(item.source)}
+    <details class="context"><summary>Разговор · ${safe(item.opening.parent)}</summary>${transcript(item)}</details>`
+}
+function live(){
+  const space=current.coach||{}
+  const scene=space.scene, last=space.archive?.at(-1)
+  if(!scene)return `<h1 class="long">${last?'Как прошёл разговор':'Какой разговор потренируем?'}</h1>
+    ${last?summary(last):'<p>Напиши, что вызывает трудности. Можно оставить поле пустым и доверить выбор наставнику.</p>'}
+    <form id="createScene">
+      <label for="draft">Пожелание к новой ситуации</label>
+      <textarea id="draft" rows="3" maxlength="500" placeholder="Например, мама настаивает на пересдаче. Хочу научиться отказывать мягко.">${safe(drafts.get('live')||'')}</textarea>
+      <small>Темы курса — пропуск работы, пересдача и запись. Используй вымышленные данные.</small>
+      ${button('Создать ситуацию')}
+    </form>
+    <button class="route" data-go="mentor">Обсудить с наставником →</button>`
+  return `<h1 class="long">${safe(scene.opening.parent)} · диалог</h1>
+    <small>Виртуальный клиент. Тренировка без зачёта.</small>
+    <div class="thread">${transcript(scene)}</div>
+    <form id="liveChat">
+      <label for="draft">Ответ семье</label>
+      <textarea id="draft" rows="3" maxlength="1200" placeholder="Напиши своими словами…">${safe(drafts.get('live')||'')}</textarea>
+      <small>Ты выбираешь, когда закончить. Для разбора отправим и текст в поле. ИИ видит последние 12 обменов.</small>
+      ${button('Отправить родителю')}
+      <button class="finish" value="finish">Завершить и получить разбор</button>
+    </form>
+    <button class="route" data-go="mentor">Спросить совета у наставника →</button>
+    <button class="back" data-reset="discard">Закрыть без разбора</button>`
+}
+async function coachAction(action,text=''){
+  if(busy)return
+  const dest=page, revision=current.revision
+  waitingFor=({ask:'Наставник обдумывает ответ…',create:'Подбираю ситуацию для тренировки…',
+    say:'Родитель печатает…',finish:'Наставник разбирает разговор…'})[action]||''
+  sending=dest
+  await run(async()=>{
+    const s=await api('coach',{revision,action,text,source:dest==='mentor'?returnTo:''})
+    current=s
+    drafts.delete(dest)
+    if(action==='forget'){
+      drafts.delete('live')
+      returnTo=''
+    }
+    if(page===dest || page==='journal'||page==='inbox'){
+      showPage(page)
+      if(page===dest && (action==='say'||action==='ask')){
+        const replies=$('workspace').querySelectorAll('.reply')
+        replies[replies.length-1]?.scrollIntoView()
+      }
+    }
+  })
+}
+
 function inbox(){
   return `<h1>Привет, ${safe(current.name)}!</h1>
     <p>Кому ответим? Можешь переключаться между семьями или спросить совета у наставника.</p>
+    ${liveEntry()}
     ${current.inbox.map(t=>`<button class="mail ${t.topic}" data-go="${t.topic}">
       <span class="avatar">${safe(t.parent[0])}</span>
       <span><strong>${safe(t.parent)}</strong><small>${drafts.get(t.topic)?'Черновик':t.exchange?'Ждёт уточнения':t.last?'Есть разбор':'Новое'}</small>
@@ -304,7 +374,10 @@ function family(t){
 }
 function journal(){
   const chats=current.inbox.filter(t=>t.last)
-  return `<h1 class="long">История работы</h1><h2>Разговоры с семьями</h2>
+  return `<h1 class="long">История работы</h1>
+    ${current.coach?.scene?liveEntry():''}
+    ${current.coach?.archive?.length?'<h2>Свободные тренировки</h2>'+current.coach.archive.slice().reverse().map(item=>`<details><summary>${safe(item.opening.parent)} · ${safe(item.review.focus)}</summary>${summary(item)}</details>`).join(''):''}
+    <h2>Разговоры с семьями</h2>
     ${chats.length?chats.map(t=>`<button class="route" data-go="${t.topic}">${safe(t.parent)} · ${grades[t.last.grade]} →</button>
       ${t.exchange?`<details><summary>Предыдущий разбор</summary>${thread(t.last)}${feedback(t.last)}</details>`:''}`).join(''):'<p>Здесь появится последний разбор по каждой семье.</p>'}
     <h2>Личный план</h2>
@@ -312,36 +385,49 @@ function journal(){
     <button class="route" data-go="course">Открыть план →</button>`
 }
 function mentor(){
+  const space=current.coach||{}, messages=space.messages||[]
   const source=current.inbox.find(t=>t.topic===returnTo)
   const focus=source?.last && !source.exchange ? coachingTips(source.last) : ''
+  const exchanges=messages.map(m=>`<div class="reply">${safe(m.user)}</div><div class="panel advice">${safe(m.text)}</div>`+m.sources.map(card=>referenceCard(card)).join(''))
   return `<h1 class="long">Что обсудим?</h1>
-    <p>Я помогу с правилами контрольных, пересдач и записи на прокторинг.</p>
-    ${returnTo?`<button class="back" data-go="${returnTo}">← Вернуться к разговору · ${subjects[returnTo]}</button>`:''}
+    ${messages.length?'':'<p>Расскажи, где обычно теряешься в разговоре с семьёй. Можем вместе подобрать слова или разыграть ситуацию.</p>'}
+    ${space.archive?.length?`<small>После последнего разбора · ${safe(space.archive.at(-1).review.focus)}</small>`:''}
+    ${returnTo?`<button class="back" data-go="${returnTo}">← Вернуться к разговору · ${returnTo==="live"?"Свободная тренировка":subjects[returnTo]}</button>`:''}
     ${source?`<div class="panel"><strong>${safe(source.parent)} · ${subjects[source.topic]}</strong>
       <p>${safe(source.exchange?.text||source.question)}</p>
       ${focus}
       <button class="route" type="button" data-rule="${source.topic}">Показать правило для этого разговора ↓</button></div>`:''}
-    ${mentorHistory.join('')}
+    ${exchanges.length>2?`<details><summary>Предыдущие сообщения</summary>${exchanges.slice(0,-2).join('')}</details>`:''}
+    ${exchanges.slice(-2).join('')}
     <form id="consult"><label for="consultText">Вопрос наставнику</label>
       <textarea id="consultText" rows="2" required minlength="3" maxlength="500" placeholder="Кому передать справку со сборов?">${safe(drafts.get('mentor')||'')}</textarea>
-      <small>Вопрос получит ИИ. Используй вымышленные данные.</small>
+      <small>ИИ видит последние 4 обмена, опыт и учебные трудности. Используй вымышленные данные.</small>
       ${button('Спросить')}</form>
+    ${liveEntry()}
+    <details><summary>Что помнит наставник</summary>
+      <p>В этой сессии доступны 12 последних обменов, текущий разговор и 5 разборов. Учебный прогресс хранится отдельно.</p>
+      <button data-reset="forget" class="back">Очистить память свободного режима</button>
+    </details>
     <h2>Правила гимназии</h2><div id="library"></div>`
 }
 function showPage(key){
   const t=current.inbox.find(x=>x.topic===key)
-  if(key==='mentor' && page!=='mentor')returnTo=Object.hasOwn(subjects,page)?page:''
-  page=(t || Object.hasOwn(tabs,key))?key:'inbox'
+  if(key==='mentor' && page!=='mentor')returnTo=(page==='live'||Object.hasOwn(subjects,page))?page:current.coach?.scene?'live':''
+  page=(t || key==='live' || Object.hasOwn(tabs,key))?key:'inbox'
   history.replaceState(null,'','#'+page)
   const course=page==='course'
   $('view').hidden=!course
   $('workspace').hidden=course
   $('error').textContent=''
   $('desk').innerHTML=Object.entries(tabs).map(([k,title])=>
-    `<button data-go="${k}" ${k===(t?'inbox':page)?'aria-current="page"':''}>${title}</button>`).join('')
+    `<button data-go="${k}" ${k===((t||page==='live')?'inbox':page)?'aria-current="page"':''}>${title}</button>`).join('')
   $('step').textContent=course?'Мой план · '+(current.stage==='review'?'Разбор':labels[steps.indexOf(current.stage)]):
-    t?'Тренировка · Без зачёта':tabs[page]+' · Школьный тариф'
-  $('workspace').innerHTML=course?'':t?family(t):page==='inbox'?inbox():page==='mentor'?mentor():journal()
+    page==='live'?'Свободная тренировка':t?'Тренировка · Без зачёта':tabs[page]+' · Школьный тариф'
+  $('workspace').innerHTML=course?'':page==='live'?live():t?family(t):page==='inbox'?inbox():page==='mentor'?mentor():journal()
+  if(page==='mentor'||page==='live'){
+    const form=$('workspace').querySelector('form')
+    form.insertAdjacentHTML('beforeend','<small id="coachProgress" role="status"></small>')
+  }
   syncControls()
   if(page==='mentor') loadLibrary()
   window.scrollTo(0,0)
@@ -359,6 +445,11 @@ async function loadLibrary(){
   } catch(e) { target.textContent=e.message }
 }
 function navigate(e){
+  const reset=e.target.closest('[data-reset]')?.dataset.reset
+  if(reset){
+    if(confirm(reset==='discard'?'Удалить незавершённый разговор?':'Удалить переписку наставника, свободную тренировку и её разборы? Личный план останется.'))coachAction(reset)
+    return
+  }
   const dest=e.target.closest('[data-go]')?.dataset.go
   if(!dest) return
   history.pushState(null,'','#'+dest)
@@ -373,25 +464,17 @@ if($('desk')){
     e.preventDefault()
     const dest=page, field=e.target.querySelector('textarea'), text=field.value
     if(field.readOnly || busy)return
+    if(dest==='mentor')return coachAction('ask',text)
+    if(dest==='live')return coachAction(e.target.id==='createScene'?'create':e.submitter?.value==='finish'?'finish':'say',text)
     sending=dest
     field.readOnly=true
     run(async()=>{
       try{
-        if(dest==='mentor'){
-          const a=await api('question',{workspace:true,revision:current.revision,text})
-          mentorHistory.push(`<div class="reply">${safe(text)}</div><div class="panel">${safe(a.text)}</div>`+a.sources.map(card=>referenceCard(card)).join(''))
-          drafts.delete(dest)
-          if(page===dest){
-            showPage(dest)
-            $('workspace').querySelectorAll('.reply').item(mentorHistory.length-1)?.scrollIntoView()
-          }
-        }else{
-          $('waiting').textContent='Отправляю…'
-          const s=await sendReply(current.revision,text,$('waiting'),dest)
-          drafts.delete(dest)
-          current=s
-          if([dest,'journal','inbox'].includes(page))showPage(page)
-        }
+        $('waiting').textContent='Отправляю…'
+        const s=await sendReply(current.revision,text,$('waiting'),dest)
+        drafts.delete(dest)
+        current=s
+        if([dest,'journal','inbox'].includes(page))showPage(page)
       }finally{
         field.readOnly=false
         if($('waiting'))$('waiting').textContent=''

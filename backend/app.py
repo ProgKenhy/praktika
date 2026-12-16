@@ -412,6 +412,7 @@ def coach(message: CoachAction, request: Request):
             else:
                 rehearse(data, action, text)
         except ModelError as error:
+            logging.getLogger(__name__).warning("coach %s failed: %s", action, error.category)
             if error.category in {"demo limit", "OpenRouter limit"}:
                 raise HTTPException(
                     429, "Лимит ИИ исчерпан. История сохранена."

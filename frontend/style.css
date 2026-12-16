@@ -171,3 +171,13 @@ body:not(.intro) section{align-self:start;padding:38px 8%}
   html{scroll-padding-top:68px}
 }
 #busy:not(:empty){font-size:14px;padding:12px;background:var(--soft);border-radius:12px;margin:12px 0}
+.live-entry,.finish{width:100%;display:block;padding:17px 19px;border-radius:16px;text-align:left;margin:16px 0}
+.live-entry{background:var(--ink);color:var(--lime)}
+.live-entry strong{font-size:18px}
+.live-entry strong:after{content:' ↗'}
+.live-entry span{display:block;color:white;font-size:15px;font-weight:400;margin-top:6px;overflow-wrap:anywhere}
+.live-entry:hover{background:#30604f}
+.finish{background:var(--soft);text-align:center}
+.advice{white-space:pre-wrap}
+[data-reset]{font-size:14px;color:var(--dim)}
+#coachProgress:not(:empty){display:block;padding:12px 0;font-weight:650}
