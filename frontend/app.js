@@ -22,12 +22,12 @@ async function api(path, body, method='POST') {
   if(!res.ok) throw Object.assign(Error(typeof data.detail==='string'?data.detail:'Проверь введённые данные.'),{status:res.status})
   return data
 }
-async function sendReply(revision,text,pending) {
+async function sendReply(revision,text,pending,topic) {
   const slow = setTimeout(()=>{
     pending.textContent='Ответ отправлен. Проверка занимает больше времени, чем обычно. Повторно отправлять текст не нужно.'
   },8000)
   try {
-    return await api('reply',{revision,text})
+    return await api('reply',{revision,text,topic})
   } catch(error) {
     // A disconnected client may have missed a successful write. Read once,
     // never replay the paid request automatically.
@@ -36,7 +36,8 @@ async function sendReply(revision,text,pending) {
     pending.textContent='Проверяю, сохранился ли ответ…'
     const state = await api('state',undefined,'GET').catch(()=>null)
     if(state?.revision===revision+1) {
-      const saved = state.stage==='review'?state.attempts.at(-1)?.reply:state.task?.exchange?.first_reply
+      const chat=topic && state.inbox?.find(item=>item.topic===topic)
+      const saved = topic ? (chat?.exchange?.first_reply ?? chat?.last?.reply) : state.stage==='review'?state.attempts.at(-1)?.reply:state.task?.exchange?.first_reply
       if(saved===text.trim()) return state
     }
     throw error
@@ -44,13 +45,22 @@ async function sendReply(revision,text,pending) {
     clearTimeout(slow)
   }
 }
+let busy=false, sending=''
+function syncControls(){
+  document.querySelectorAll('button:not([data-go])').forEach(el=>el.disabled=busy)
+  const field=$('draft')||$('consultText')
+  if(field)field.readOnly=busy && sending===page
+  if($('busy'))$('busy').textContent=busy && current?.inbox?
+    'Жду ответ. Пока можно читать правила и готовить другие сообщения.':''
+}
 async function run(action) {
+  if(busy)return
   $('error').textContent=''
-  const controls = document.querySelectorAll('button')
-  controls.forEach(el => el.disabled=true)
+  busy=true
+  syncControls()
   try { await action() }
   catch(e) { $('error').textContent=e.message }
-  finally {controls.forEach(el => el.disabled=false)}
+  finally {busy=false; sending='';syncControls()}
 }
 const modes = {initial:'Самостоятельно',guided:'С подсказкой',transfer:'Новая ситуация',recheck:'Повторная проверка'}
 const grades = {pass:'Верно',revise:'Нужно уточнить',unknown:'Без оценки'}
@@ -205,14 +215,14 @@ function results(s) {
 function screen(s) {
   switch(s.stage) {
     case 'intro':
-      return `<h1>Давай знакомиться!</h1>
-      <p>Я твой наставник в Онлайн Гимназии №1. Помогу разобраться в правилах школы и подготовлю к первому разговору с родителями.</p>
+      return `<h1>Твоя первая смена</h1>
+      <p>Три семьи ждут ответа. Выбери, кому написать первым. Я помогу найти правило и разберу твой разговор с родителем.</p>
       <form id="start"><label for="name">Как тебя называть?</label>
       <input id="name" name="name" type="text" maxlength="32" autocomplete="off" required placeholder="Например, Саша">
       <small>Для демо выбери псевдоним. Вопросы и ответы получает внешний ИИ. Используй вымышленные данные.</small>
       <fieldset><legend>Как давно ты работаешь в продажах?</legend>
       ${options('experience',['Впервые в продажах','До года','Больше года'])}</fieldset>
-      ${button('Начать диагностику')}</form>`
+      ${button('Открыть входящие')}</form>`
     case 'quiz':
       return `<h1 class="long">${safe(s.quiz.question)}</h1>
       <p>Вопрос ${s.answers.length+1} из ${s.topics.length} · Школьный тариф</p>
@@ -238,15 +248,156 @@ function screen(s) {
     case 'result': return results(s)
   }
 }
+const tabs={inbox:'Входящие',mentor:'Наставник',course:'Мой план',journal:'История'}
+const subjects={process:'Пропуск из-за сборов',product:'Ещё одна попытка',promise:'Запись на пятницу'}
+let page='inbox', library, mentorHistory=[], returnTo=''
+const drafts=new Map()
 function render(s) {
+  const started=!current || current.stage==='intro'
   current=s
-  const i=steps.indexOf(s.stage==='review'?'practice':s.stage)
-  document.body.classList.toggle('intro',!i)
-  $('restart').hidden=!i
-  $('track').innerHTML=labels.map((v,j)=>`<li aria-label="${v}" ${i===j?'aria-current="step"':''} class="${i===j?'current':i>j?'done':''}"><b>${i>j?'✓':j+1}</b><span>${v}</span></li>`).join('')
-  $('step').textContent='Шаг 0'+(i+1)+' / 06   ·   '+labels[i]
+  const intro=s.stage==='intro'
+  document.body.classList.toggle('intro',intro)
+  $('restart').hidden=intro
+  $('desk').hidden=intro
+  if(intro) {
+    drafts.clear()
+    returnTo=''
+    mentorHistory=[]
+    library=null
+    page='inbox'
+    $('view').hidden=false
+    $('workspace').hidden=true
+    $('workspace').replaceChildren()
+    $('step').textContent='Отдел продаж · Онлайн Гимназия №1'
+    $('view').innerHTML=screen(s)
+    window.scrollTo(0,0)
+    return
+  }
+  if(started) page=current.revision===0?'inbox':location.hash.slice(1) || (s.answers.length?'course':'inbox')
   $('view').innerHTML=screen(s)
+  if($('message')) $('message').value=drafts.get('course')||''
+  showPage(page)
+}
+function inbox(){
+  return `<h1>Привет, ${safe(current.name)}!</h1>
+    <p>Кому ответим? Можешь переключаться между семьями или спросить совета у наставника.</p>
+    ${current.inbox.map(t=>`<button class="mail ${t.topic}" data-go="${t.topic}">
+      <span class="avatar">${safe(t.parent[0])}</span>
+      <span><strong>${safe(t.parent)}</strong><small>${drafts.get(t.topic)?'Черновик':t.exchange?'Ждёт уточнения':t.last?'Есть разбор':'Новое'}</small>
+      <b>${subjects[t.topic]}</b><span>${safe(t.exchange?.text||t.question)}</span></span></button>`).join('')}
+    <button class="route" data-go="course">${current.answers.length?'Продолжить свой план':'Подобрать уроки за три вопроса'} →</button>`
+}
+function family(t){
+  const last=t.last
+  return `<button data-go="inbox" class="back">← Все обращения</button>
+    <h1 class="long">${subjects[t.topic]}</h1>
+    ${last&&!t.exchange?`<details open class="context"><summary>Последний разговор · ${grades[last.grade]}</summary>
+      ${thread(last)}${parentCard(last,last.reaction)}<h2>Разбор наставника</h2>${feedback(last)}</details>`:''}
+    ${last&&!t.exchange?'<h2>Попробовать ещё раз</h2>':''}
+    ${thread(t)}
+    <form id="chat"><label for="draft">${t.exchange?'Ответь на уточнение':'Что напишешь семье?'}</label>
+    <textarea id="draft" rows="3" minlength="3" maxlength="1200" required placeholder="Напиши своими словами…">${safe(drafts.get(t.topic)||'')}</textarea>
+    <small>Две реплики и разбор без зачёта. Используй вымышленные данные.</small>
+    ${button(t.exchange?'Получить разбор':'Отправить родителю')}
+    <div role="status" id="waiting"></div></form>
+    <button class="route" data-go="mentor">Обсудить с наставником →</button>`
+}
+function journal(){
+  const chats=current.inbox.filter(t=>t.last)
+  return `<h1 class="long">История работы</h1><h2>Разговоры с семьями</h2>
+    ${chats.length?chats.map(t=>`<button class="route" data-go="${t.topic}">${safe(t.parent)} · ${grades[t.last.grade]} →</button>
+      ${t.exchange?`<details><summary>Предыдущий разбор</summary>${thread(t.last)}${feedback(t.last)}</details>`:''}`).join(''):'<p>Здесь появится последний разбор по каждой семье.</p>'}
+    <h2>Личный план</h2>
+    ${current.attempts.map(a=>`<details><summary>${subjects[a.topic]} · ${modes[a.kind]} · ${grades[a.grade]}</summary>${thread(a)}${feedback(a)}</details>`).join('')||'<p>Свободные разговоры не влияют на зачёт. В плане можно проверить себя самостоятельно.</p>'}
+    <button class="route" data-go="course">Открыть план →</button>`
+}
+function mentor(){
+  const source=current.inbox.find(t=>t.topic===returnTo)
+  const focus=source?.last && !source.exchange ? coachingTips(source.last) : ''
+  return `<h1 class="long">Что обсудим?</h1>
+    <p>Я помогу с правилами контрольных, пересдач и записи на прокторинг.</p>
+    ${returnTo?`<button class="back" data-go="${returnTo}">← Вернуться к разговору · ${subjects[returnTo]}</button>`:''}
+    ${source?`<div class="panel"><strong>${safe(source.parent)} · ${subjects[source.topic]}</strong>
+      <p>${safe(source.exchange?.text||source.question)}</p>
+      ${focus}
+      <button class="route" type="button" data-rule="${source.topic}">Показать правило для этого разговора ↓</button></div>`:''}
+    ${mentorHistory.join('')}
+    <form id="consult"><label for="consultText">Вопрос наставнику</label>
+      <textarea id="consultText" rows="2" required minlength="3" maxlength="500" placeholder="Кому передать справку со сборов?">${safe(drafts.get('mentor')||'')}</textarea>
+      <small>Вопрос получит ИИ. Используй вымышленные данные.</small>
+      ${button('Спросить')}</form>
+    <h2>Правила гимназии</h2><div id="library"></div>`
+}
+function showPage(key){
+  const t=current.inbox.find(x=>x.topic===key)
+  if(key==='mentor' && page!=='mentor')returnTo=Object.hasOwn(subjects,page)?page:''
+  page=(t || Object.hasOwn(tabs,key))?key:'inbox'
+  history.replaceState(null,'','#'+page)
+  const course=page==='course'
+  $('view').hidden=!course
+  $('workspace').hidden=course
+  $('error').textContent=''
+  $('desk').innerHTML=Object.entries(tabs).map(([k,title])=>
+    `<button data-go="${k}" ${k===(t?'inbox':page)?'aria-current="page"':''}>${title}</button>`).join('')
+  $('step').textContent=course?'Мой план · '+(current.stage==='review'?'Разбор':labels[steps.indexOf(current.stage)]):
+    t?'Тренировка · Без зачёта':tabs[page]+' · Школьный тариф'
+  $('workspace').innerHTML=course?'':t?family(t):page==='inbox'?inbox():page==='mentor'?mentor():journal()
+  syncControls()
+  if(page==='mentor') loadLibrary()
   window.scrollTo(0,0)
+}
+async function loadLibrary(){
+  const target=$('library')
+  try {
+    library ||= await api('library',undefined,'GET')
+    target.innerHTML=library.map(card=>referenceCard(card)).join('')
+    const link=$('workspace').querySelector('[data-rule]')
+    if(link && target.isConnected)link.onclick=()=>{
+      const card=target.children[library.findIndex(c=>c.id===link.dataset.rule)]
+      if(card){card.open=true;card.scrollIntoView({block:'center'})}
+    }
+  } catch(e) { target.textContent=e.message }
+}
+function navigate(e){
+  const dest=e.target.closest('[data-go]')?.dataset.go
+  if(!dest) return
+  history.pushState(null,'','#'+dest)
+  showPage(dest)
+}
+if($('desk')){
+  $('desk').onclick=$('workspace').onclick=navigate
+  window.onpopstate=()=>{if(current?.inbox)showPage(location.hash.slice(1))}
+  $('workspace').oninput=e=>{if(e.target.matches('textarea')) drafts.set(page,e.target.value)}
+  $('view').oninput=e=>{if(e.target.id==='message')drafts.set('course',e.target.value)}
+  $('workspace').onsubmit=e=>{
+    e.preventDefault()
+    const dest=page, field=e.target.querySelector('textarea'), text=field.value
+    if(field.readOnly || busy)return
+    sending=dest
+    field.readOnly=true
+    run(async()=>{
+      try{
+        if(dest==='mentor'){
+          const a=await api('question',{workspace:true,revision:current.revision,text})
+          mentorHistory.push(`<div class="reply">${safe(text)}</div><div class="panel">${safe(a.text)}</div>`+a.sources.map(card=>referenceCard(card)).join(''))
+          drafts.delete(dest)
+          if(page===dest){
+            showPage(dest)
+            $('workspace').querySelectorAll('.reply').item(mentorHistory.length-1)?.scrollIntoView()
+          }
+        }else{
+          $('waiting').textContent='Отправляю…'
+          const s=await sendReply(current.revision,text,$('waiting'),dest)
+          drafts.delete(dest)
+          current=s
+          if([dest,'journal','inbox'].includes(page))showPage(page)
+        }
+      }finally{
+        field.readOnly=false
+        if($('waiting'))$('waiting').textContent=''
+      }
+    })
+  }
 }
 $('view').onchange = e => {
   if(e.target.name!=='workshop') return
@@ -257,6 +408,7 @@ $('view').onchange = e => {
 }
 $('view').onsubmit = e => {
   e.preventDefault()
+  if(busy)return
   const form=e.target
   const payload=Object.fromEntries(new FormData(form))
   if(form.id==='reply') {
@@ -269,6 +421,7 @@ $('view').onsubmit = e => {
     run(async()=>{
       try {
         const s=await sendReply(current.revision,payload.text,pending)
+        drafts.delete("course")
         render(s)
       } finally {
         field.readOnly=false
@@ -293,6 +446,10 @@ $('view').onsubmit = e => {
   run(async()=>render(await (form.id==='start'?api('start',payload):api('next',{...payload,revision:current.revision}))))
 }
 $('restart').onclick=()=> {
-  if(confirm('Удалить прогресс в этом браузере и начать сначала?')) run(async()=>render(await api('state',undefined,'DELETE')))
+  if(confirm('Удалить прогресс в этом браузере и начать сначала?')) run(async()=>{
+    const s=await api('state',undefined,'DELETE')
+    history.replaceState(null,'',location.pathname)
+    render(s)
+  })
 }
 run(async()=>render(await api('state',undefined,'GET')))

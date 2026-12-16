@@ -20,7 +20,15 @@ from pydantic import BaseModel, Field, StrictInt, StrictBool
 from .mentor import answer
 from .model import ModelError
 from .course import COURSE, LESSONS, WORKSHOP, reference
-from .practice import ORDER, task_for, submit, progress, next_case, objection_progress
+from .practice import (
+    ORDER,
+    CASES,
+    task_for,
+    submit,
+    progress,
+    next_case,
+    objection_progress,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 DB = Path(os.getenv("PRAKTIKA_DB", ROOT / "data" / "sessions.sqlite"))
@@ -95,6 +103,16 @@ def save(sid, rev, state):
 def present(rev, state):
     view = {"revision": rev, **state}
     view.pop("exchange", None)
+    view.pop("chats", None)
+    view["inbox"] = [
+        {
+            "topic": key,
+            "parent": case.parent,
+            "question": case.question,
+            **state.get("chats", {}).get(key, {}),
+        }
+        for key, case in CASES.items()
+    ]
     if state["stage"] == "plan":
         view["can_converse"] = True
     view["topics"] = [{"id": x.id, "title": x.title} for x in COURSE]
@@ -280,6 +298,8 @@ def advance(move: Move, request: Request):
 
 
 class Reply(BaseModel):
+    # A topic selects an open practice thread, never the scored course.
+    topic: Literal["product", "process", "promise"] | None = None
     revision: StrictInt
     text: str = Field(min_length=3, max_length=1200)
 
@@ -314,14 +334,31 @@ def reply(message: Reply, request: Request):
 
 
 def assess_reply(message, sid, rev, data):
-    if data["stage"] != "practice":
+    if not message.topic and data["stage"] != "practice":
         raise HTTPException(409, "Сначала перейди к практике.")
     text = message.text.strip()
     if len(text) < 3:
         raise HTTPException(422, "Напиши ответ родителю.")
     allow_inference(sid)
     try:
-        submit(data, text)
+        if message.topic:
+            topic = message.topic
+            chats = data.setdefault("chats", {})
+            # Use the same two-turn assessor but keep only the latest rehearsal
+            # per client. No exchange or grade crosses into the course.
+            trial = {
+                "practice_order": [topic] + [t for t in ORDER if t != topic],
+                "conversation": True,
+                "attempts": [],
+                "exchange": chats.get(topic, {}).get("exchange"),
+            }
+            submit(trial, text)
+            if trial["attempts"]:
+                chats[topic] = {"last": trial["attempts"][0]}
+            else:
+                chats.setdefault(topic, {})["exchange"] = trial["exchange"]
+        else:
+            submit(data, text)
     except ModelError as error:
         logging.getLogger(__name__).warning("assessment failed: %s", error.category)
         if str(error) == "demo limit":
@@ -355,7 +392,14 @@ def reset(request: Request, response: Response):
     return {"stage": "intro"}
 
 
+@app.get("/api/library")
+def library(request: Request):
+    load(request)
+    return [reference(topic) for topic in ORDER]
+
+
 class Question(BaseModel):
+    workspace: StrictBool = False
     revision: StrictInt
     text: str = Field(min_length=3, max_length=500)
 
@@ -363,7 +407,7 @@ class Question(BaseModel):
 @app.post("/api/question")
 def ask(question: Question, request: Request):
     sid, _, data = current(request, question.revision)
-    if data["stage"] not in {"lesson", "result"}:
+    if not question.workspace and data["stage"] not in {"lesson", "result"}:
         raise HTTPException(409, "Вопросы доступны в уроке и после практики.")
     topic = data["plan"][data["index"]] if data["stage"] == "lesson" else None
     allow_inference(sid)
