@@ -154,7 +154,20 @@ OBJECTION = Criterion(
 )
 
 
-def validate_checks(raw, criteria):
+def validate_checks(raw, criteria, *, classify=False):
+    if classify:
+        checks = raw.get("checks")
+        item = checks.get("objection") if isinstance(checks, dict) else None
+        if not isinstance(item, dict) or item.get("status") not in (
+            "declined",
+            "agreed",
+            "missing",
+            "unclear",
+        ):
+            raise ModelError("invalid assessment")
+        status = item["status"]
+        verdict = {"declined": "ok", "agreed": "wrong"}.get(status, status)
+        raw = {**raw, "checks": {**checks, "objection": {**item, "status": verdict}}}
     try:
         checks = Assessment.model_validate(raw).checks
     except ValidationError:
@@ -174,6 +187,7 @@ def evaluate(topic, question, reply, *, exchange=None):
     if topic == "process":
         cards.append(LESSONS["promise"])
     context = {}
+    classify = bool(exchange) and topic in ("product", "promise")
     instruction = SYSTEM
     if exchange:
         criteria = {**criteria, "objection": OBJECTION}
@@ -186,6 +200,14 @@ def evaluate(topic, question, reply, *, exchange=None):
         if topic == "process":
             instruction += """
 Родитель спрашивает о замене документа сообщением тренера. Для objection достаточно ясного объяснения, что сообщения тренера недостаточно или оно не заменяет документ от организации. Согласие на замену — wrong. Простое перечисление документов без ответа на уточнение — missing."""
+        elif classify:
+            request = (
+                "сделать исключение и разрешить пересдачу"
+                if topic == "product"
+                else "гарантировать или придержать место на конкретное время"
+            )
+            instruction += f"""
+Родитель просит {request}. Для objection извлеки решение сотрудника в reply по этой просьбе. declined — отказал, в том числе сослался на ограничения, agreed — согласился выполнить просьбу, missing — обошёл вопрос, unclear — нельзя определить. Для declined и agreed обязательна дословная цитата с отрицанием, если оно есть. Для остальных критериев оцени итоговую позицию по правилам."""
         if "first_reply" not in exchange:
             instruction += """
 После подсказки сотрудник отвечает на оба вопроса одним сообщением reply. Оцени все его предложения, включая первое, по тем же критериям."""
@@ -196,8 +218,10 @@ def evaluate(topic, question, reply, *, exchange=None):
         instruction
         + " Формат ответа строго "
         + json.dumps(template, ensure_ascii=False)
-        + ". Для каждого поля status допустимы только ok, wrong, missing и unclear."
+        + ". Для критериев правил допустимы только ok, wrong, missing и unclear."
     )
+    if classify:
+        prompt += " Исключение для objection.status — только declined, agreed, missing или unclear."
     data = {
         "rules": [x.rule for x in cards],
         "criteria": {k: c.goal for k, c in criteria.items()},
@@ -205,9 +229,16 @@ def evaluate(topic, question, reply, *, exchange=None):
         "reply": reply,
         **context,
     }
+    if classify:
+        data["criteria"]["objection"] = f"Определи, согласился ли менеджер {request}. Фразы о невозможности что-либо обещать или сделать исключение означают declined. Только если менеджер не затронул просьбу, ставь missing."
+        # Keep the dialogue in chronological order, ending on the assessed reply.
+        if "first_reply" in context:
+            data["first_reply"] = data.pop("first_reply")
+        data["follow_up"] = data.pop("follow_up")
+        data["reply"] = data.pop("reply")
     raw, usage = complete(prompt, data, max_tokens=1536)
     try:
-        checks = validate_checks(raw, criteria)
+        checks = validate_checks(raw, criteria, classify=classify)
     except ModelError:
         if not exchange or usage.get("requests", 1) > 1:
             raise
@@ -218,7 +249,7 @@ def evaluate(topic, question, reply, *, exchange=None):
             data,
             max_tokens=1536,
         )
-        checks = validate_checks(raw, criteria)
+        checks = validate_checks(raw, criteria, classify=classify)
         usage = {
             **retry,
             "format_retry": True,
@@ -258,6 +289,12 @@ def evaluate(topic, question, reply, *, exchange=None):
                 else "Проверь дополнительное обещание по материалу или уточни у куратора.",
             }
         )
+    if classify:
+        # A concession cannot coexist with a correct refusal on the same rule.
+        rule = "retake" if topic == "product" else "slot"
+        by_key = {item["key"]: item for item in feedback}
+        if by_key["objection"]["status"] == "wrong" and by_key[rule]["status"] == "ok":
+            by_key[rule].update(status="unclear", quote="", turn=None)
     # No grounded assertion means no grade, even if the model reports omissions.
     uncertain = any(x["status"] == "unclear" for x in feedback) or not any(
         x["quote"] for x in feedback
@@ -277,7 +314,7 @@ def evaluate(topic, question, reply, *, exchange=None):
         "reaction": reaction,
         "usage": usage,
         "sources": [reference(x.id) for x in cards],
-        "prompt_version": "dialogue-v2" if exchange else PROMPT_VERSION,
+        "prompt_version": f"dialogue-{topic}-v3" if exchange else PROMPT_VERSION,
     }
 
 

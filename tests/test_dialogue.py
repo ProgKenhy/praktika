@@ -165,3 +165,29 @@ class DialogueTests(TestCase):
                 self.assertEqual(
                     parent_turn(topic, "Вопрос", GOOD)["generated"], generated
                 )
+
+    def test_decision_is_mapped_by_server_and_requires_evidence(self):
+        from backend.practice import evaluate
+
+        for topic, keys in [
+            ("product", ["retake", "reason"]),
+            ("promise", ["slot", "navigation"]),
+        ]:
+            for decision, status, quote, expected in [
+                ("declined", "ok", "Нельзя", "pass"),
+                ("agreed", "wrong", "Можно", "revise"),
+                ("agreed", "ok", "Можно", "unknown"),
+                ("declined", "ok", "чужие слова", "unknown"),
+                ("missing", "ok", "", "revise"),
+            ]:
+                checks = {key: {"status": status, "quote": "правило"} for key in keys}
+                checks["objection"] = {"status": decision, "quote": quote}
+                self.grade.return_value = ({"checks": checks}, {"ms": 4})
+                with self.subTest(topic=topic, decision=decision, status=status):
+                    r = evaluate(
+                        topic,
+                        "Вопрос",
+                        "Можно" if decision == "agreed" else "Нельзя",
+                        exchange={"first_reply": "правило", "text": "А для нас?"},
+                    )
+                    self.assertEqual(r["grade"], expected)
