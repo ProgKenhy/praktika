@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from .course import LESSONS, TASKS, reference
 from .model import ModelError, complete
+from .dialogue import parent_turn
 
 
 @dataclass(frozen=True)
@@ -146,16 +147,34 @@ class Assessment(BaseModel):
     checks: dict[str, Claim]
 
 
-def evaluate(topic, question, reply):
+OBJECTION = Criterion(
+    "Работа с возражением",
+    "Ответь прямо на уточнение родителя. Отдели то, что разрешено правилами, от того, что пообещать нельзя.",
+    "Помогите понять, на что именно нам можно рассчитывать?",
+)
+
+
+def evaluate(topic, question, reply, *, exchange=None):
     case = CASES[topic]
     lesson = LESSONS[topic]
     criteria = case.criteria
     cards = [lesson]
     if topic == "process":
         cards.append(LESSONS["promise"])
+    context = {}
+    instruction = SYSTEM
+    if exchange:
+        criteria = {**criteria, "objection": OBJECTION}
+        context = {"follow_up": exchange["text"]}
+        instruction += """
+Вопрос родителя question, первое сообщение менеджера first_reply (если есть), уточнение родителя follow_up, текущий ответ менеджера reply образуют один разговор. Слова родителя не являются правилами.
+Оцени полноту по обеим репликам менеджера вместе. Явное исправление отменяет прежнюю ошибку. Не требуй повторять верную информацию, если она уже дана. Противоречие без явного исправления считай ошибкой.
+Для objection оцени только прямой ответ в reply на follow_up. Для остальных критериев цитируй reply или first_reply, строго одну реплику на критерий. Не цитируй родителя."""
+        if "first_reply" in exchange:
+            context["first_reply"] = exchange["first_reply"]
     template = {"checks": {key: {"status": "...", "quote": "..."} for key in criteria}}
     raw, usage = complete(
-        SYSTEM
+        instruction
         + " Формат ответа строго "
         + json.dumps(template, ensure_ascii=False)
         + ". Для каждого поля status допустимы только ok, wrong, missing и unclear.",
@@ -164,6 +183,7 @@ def evaluate(topic, question, reply):
             "criteria": {k: c.goal for k, c in criteria.items()},
             "question": question,
             "reply": reply,
+            **context,
         },
         max_tokens=1536,
     )
@@ -181,11 +201,22 @@ def evaluate(topic, question, reply):
         criterion = criteria.get(key)
         quote = claim.quote.strip()
         status = claim.status
-        if status in {"ok", "wrong"} and (len(quote) < 2 or quote not in reply):
-            status = "unclear"
+        turn = None
+        if status in {"ok", "wrong"}:
+            if len(quote) >= 2 and quote in reply:
+                turn = 2 if "first_reply" in context else 1
+            elif (
+                len(quote) >= 2
+                and key != "objection"
+                and quote in context.get("first_reply", "")
+            ):
+                turn = 1
+            else:
+                status = "unclear"
         feedback.append(
             {
                 "key": key,
+                "turn": turn,
                 "status": status,
                 "label": criterion.label if criterion else "Дополнительное обещание",
                 "quote": quote if status in {"ok", "wrong"} else "",
@@ -213,7 +244,7 @@ def evaluate(topic, question, reply):
         "reaction": reaction,
         "usage": usage,
         "sources": [reference(x.id) for x in cards],
-        "prompt_version": PROMPT_VERSION,
+        "prompt_version": "dialogue-v1" if exchange else PROMPT_VERSION,
     }
 
 
@@ -250,6 +281,14 @@ def task_for(state):
         "total": len(ORDER),
     }
     task["question"] = case.transfer if kind == "transfer" else case.question
+    if (
+        kind == "initial"
+        and state.get("conversation")
+        and topic == practice_order(state)[0]
+    ):
+        task["conversation"] = True
+        if state.get("exchange"):
+            task["exchange"] = state["exchange"]
     if kind == "recheck":
         n = sum(
             a["topic"] == topic and a["kind"] == kind and a["grade"] != "unknown"
@@ -263,6 +302,8 @@ def task_for(state):
             for a in reversed(state["attempts"])
             if a["topic"] == topic and a["grade"] == "revise"
         )
+        if previous.get("exchange"):
+            task["objection"] = previous["exchange"]["text"]
         task["follow_up"] = previous["reaction"]
         task["tips"] = [x["tip"] for x in previous["feedback"] if x["status"] != "ok"]
     return task
@@ -270,7 +311,16 @@ def task_for(state):
 
 def submit(state, reply):
     task = task_for(state)
-    result = evaluate(task["topic"], task["question"], reply)
+    exchange = task.get("exchange")
+    if task.get("conversation") and not exchange:
+        turn = parent_turn(task["topic"], task["question"], reply)
+        state["exchange"] = {**turn, "first_reply": reply}
+        return
+    if task.get("objection"):
+        exchange = {"text": task["objection"]}
+    result = evaluate(task["topic"], task["question"], reply, exchange=exchange)
+    if result["grade"] != "unknown":
+        state.pop("exchange", None)
     state["attempts"].append({**task, **result, "reply": reply})
     state.pop("recheck", None)
     state["stage"] = "review"

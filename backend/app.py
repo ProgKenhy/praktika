@@ -14,7 +14,7 @@ from typing import Annotated, Literal
 from fastapi import FastAPI, Request, Response, HTTPException
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field, StrictInt
+from pydantic import BaseModel, Field, StrictInt, StrictBool
 
 from .mentor import answer
 from .model import ModelError
@@ -93,6 +93,9 @@ def save(sid, rev, state):
 
 def present(rev, state):
     view = {"revision": rev, **state}
+    view.pop("exchange", None)
+    if state["stage"] == "plan":
+        view["can_converse"] = True
     view["topics"] = [{"id": x.id, "title": x.title} for x in COURSE]
     if state["stage"] == "quiz":
         unit = COURSE[len(state["answers"])]
@@ -211,6 +214,7 @@ Choice = Annotated[StrictInt, Field(ge=0, le=2)]
 class Move(BaseModel):
     revision: StrictInt
     choice: Choice | None = None
+    conversation: StrictBool = False
     recheck: Literal["product", "process", "promise"] | None = None
 
 
@@ -240,6 +244,7 @@ def advance(move: Move, request: Request):
                 ]
                 data["stage"] = "plan"
         case "plan":
+            data["conversation"] = move.conversation
             data["stage"] = "lesson" if data["plan"] else "practice"
         case "lesson":
             data["index"] += 1
