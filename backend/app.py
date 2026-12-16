@@ -17,6 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, StrictInt, StrictBool
 
+from .coach import advise, rehearse
 from .mentor import answer
 from .model import ModelError
 from .course import COURSE, LESSONS, WORKSHOP, reference
@@ -378,6 +379,47 @@ def assess_reply(message, sid, rev, data):
             detail + " Оценка не выставлена. Текст остался в форме, попробуй ещё раз.",
         ) from None
     return save(sid, rev, data)
+
+
+class CoachAction(BaseModel):
+    revision: StrictInt
+    action: Literal["ask", "create", "say", "finish", "discard", "forget"]
+    text: str = Field(default="", max_length=1200)
+    source: Literal["process", "promise", "product", "live", ""] = ""
+
+
+@app.post("/api/coach")
+def coach(message: CoachAction, request: Request):
+    with pending_reply(request.cookies.get(COOKIE), message.revision):
+        sid, rev, data = current(request, message.revision)
+        action, text = message.action, message.text.strip()
+        scene = data.get("coach", {}).get("scene")
+        if action in {"ask", "say"} and not text:
+            raise HTTPException(422, "Напиши сообщение.")
+        if action == "create" and scene:
+            raise HTTPException(409, "Сначала заверши текущий разговор.")
+        if action in {"say", "finish", "discard"} and not scene:
+            raise HTTPException(409, "Открой новую ситуацию.")
+        if action == "finish" and not scene["turns"] and not text:
+            raise HTTPException(422, "Для разбора нужен хотя бы один твой ответ.")
+        if action not in {"discard", "forget"}:
+            allow_inference(sid)
+        try:
+            if action == "forget":
+                data.pop("coach", None)
+            elif action == "ask":
+                advise(data, text, message.source)
+            else:
+                rehearse(data, action, text)
+        except ModelError as error:
+            if error.category in {"demo limit", "OpenRouter limit"}:
+                raise HTTPException(
+                    429, "Лимит ИИ исчерпан. История сохранена."
+                ) from None
+            raise HTTPException(
+                503, "Не удалось получить ответ ИИ. Попробуй ещё раз."
+            ) from None
+        return save(sid, rev, data)
 
 
 @app.delete("/api/state")
