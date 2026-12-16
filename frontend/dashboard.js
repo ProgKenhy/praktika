@@ -1,0 +1,178 @@
+const icons={
+  home:'M3 10L12 3l9 7v11h-7v-7h-4v7H3z',
+  route:'M4 20V4l5 2 6-2 5 2v15l-5-2-6 2zM9 6v15m6-17v15',
+  mail:'M3 5h18v14H3zM3 6l9 7 9-7',
+  chat:'M3 4h18v13H9l-6 4zM8 9h8m-8 4h5',
+  plan:'M5 4h14v17H5zM9 3h6v4H9zm0 9h6m-6 4h4',
+  time:'M4 6a9 9 0 1 1-1 10M3 3v5h5m4-1v6l4 2',
+  next:'M4 12h16m-7-7 7 7-7 7',
+  swap:'M4 8h16l-4-4M20 16H4l4 4',
+  done:'M4 12l5 5L20 6',
+  star:'M12 2l2.5 7.5L22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5z',
+  edit:'M3 21l5-1L21 7l-4-4L4 16zM13 7l4 4',
+  grid:'M3 3h7v7H3zm11 0h7v7h-7zM3 14h7v7H3zm11 0h7v7h-7z'
+}
+function icon(name){
+  return `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="1.8" aria-hidden="true"><path d="${icons[name]}"/></svg>`
+}
+const homeKey=m=>m?'creative':'home'
+const mapKey=m=>m?'skills':'map'
+const accountKey=m=>m?'author':'account'
+const inCabinet=key=>['creative','home','skills','map','author','account'].includes(key)
+const isCreative=key=>['creative','skills','author'].includes(key)
+const navIcons={inbox:'mail',mentor:'chat',course:'plan',journal:'time',studio:'grid',examples:'plan',portfolio:'edit'}
+function sidebar(m,active){
+  const sections=m?studioTabs:tabs
+  const items={[homeKey(m)]:'Мой день',[mapKey(m)]:'Карта развития',...sections}
+  return `<button class="identity" data-go="${accountKey(m)}" ${page===accountKey(m)?'aria-current="page"':''}>
+    <span class="initial">${safe(current.name[0].toUpperCase())}</span>
+    <span><b>${safe(current.name)}</b><small>${m?'Маркетолог':'Менеджер'}</small></span>${icon('edit')}</button>
+    ${Object.entries(items).map(([k,label])=>`<button data-go="${k}" ${k===active?'aria-current="page"':''}>${icon(navIcons[k]||(k===homeKey(m)?'home':'route'))}<span>${label}</span></button>`).join('')}`
+}
+function dailyTasks(m){
+  const day=current.day
+  return day[m?'marketing':'sales'].map(id=>{
+    const done=day.done.includes(id)
+    if(m){
+      const [type,key]=id.split('-'), b=current.briefs[key]
+      const review=type==='review'
+      return {id,done,key,title:(review?'Получить разбор':'Собрать макет')+' · '+b.title,
+        note:review?'Пришли новую версию наставнику':b.channel+' · Сохрани все три поля',symbol:review?'star':'edit'}
+    }
+    const t=current.inbox.find(x=>x.topic===id)
+    const [title,note,symbol]=t?
+      [t.parent+' · '+subjects[id],t.exchange?'Ответь на уточнение семьи':'Заверши разговор и получи разбор','mail']:
+      id==='live'?['Сыграть свою ситуацию','Заверши тренировку с разбором','star']:
+      ['Задать вопрос наставнику','Обсуди сложный момент из работы','chat']
+    return {id,done,key:id,title,note,symbol}
+  })
+}
+function pathNodes(m){
+  if(m)return Object.entries(current.briefs).map(([key,b])=>{
+    const work=current.campaigns?.[key], count=work?.versions.length||0
+    const dirty=campaigns.has(key)
+    const drafted=dirty||Object.values(work?.draft||{}).some(Boolean)
+    const status=dirty?'В редакторе':count>1?'Есть сравнение':count?'Есть разбор':drafted?'Черновик':'Новая тема'
+    const draft=campaigns.get(key)||work?.draft
+    const complete=!!draft&&['title','body','cta'].every(field=>draft[field].trim().length>=2)
+    const milestones=[['Макет',complete||count>0],['Разбор',count>0],['Сравнение',count>1]]
+    return {key,title:b.title,status,milestones,detail:work?.versions.at(-1)?.review.advice||b.lesson,done:count>0,active:drafted}
+  })
+  return current.day.skills.map(s=>{
+    const t=current.inbox.find(x=>x.topic===s.topic)
+    const trained=t.last||current.coach?.archive?.some(a=>a.opening.topic===s.topic)
+    const milestones=[['Тренировка',!!trained],['Самостоятельный ответ',s.independent>0],['Зачёт',s.mastered]]
+    const status=s.mastered?'Освоено':s.independent?'Повторить':t.exchange?'В диалоге':trained?'Практика':current.plan.includes(s.topic)?'В плане':'Новая тема'
+    const detail=s.focus[0]||(s.mastered?'Правило подтверждено самостоятельным ответом. Можно закрепить его в разговоре с семьёй.':
+      trained?'В истории есть тренировочный ответ. Проверь навык в личном плане.':t.question)
+    return {key:s.topic,title:s.title,status,detail,milestones,done:s.mastered,active:!!(t.exchange||trained||s.independent)}
+  })
+}
+function recommend(m,tasks){
+  if(m){
+    for(const key of Object.keys(current.briefs)){
+      const w=current.campaigns?.[key],last=w?.versions.at(-1)
+      if(campaigns.has(key)||w&&Object.values(w.draft).some(Boolean)&&(!last||Object.keys(w.draft).some(k=>w.draft[k]!==last.draft[k]))){
+        return [key,'Продолжи макет',current.briefs[key].title+' · '+(last?'Правки уже есть. Сравни их с разбором.':'Сверь текст с задачей и добавь понятный призыв к действию.')]
+      }
+    }
+    const item=Object.entries(current.campaigns||{}).find(([,w])=>w.versions.length===1)
+    if(item)return [item[0],'Доработай объявление',item[1].versions[0].review.advice]
+  }else{
+    const chat=current.inbox.find(t=>t.exchange||drafts.get(t.topic))
+    if(chat)return [chat.topic,'Вернись к семье',chat.parent+' · '+(chat.exchange?chat.exchange.text:'У тебя остался черновик ответа.')]
+    if(current.coach?.scene)return ['live','Продолжи разговор',current.coach.scene.opening.text]
+    if(current.stage==='practice'&&current.task.exchange)return ['course','Родитель ждёт уточнения',current.task.exchange.text]
+    const weak=current.day.skills.find(s=>!s.mastered&&s.focus.length)
+    if(weak){
+      const inCourse=current.stage==='result'||current.task?.topic===weak.topic||current.stage==='review'&&current.attempts.at(-1)?.topic===weak.topic
+      return [inCourse?'course':weak.topic,'Повтори тему «'+weak.title+'»',weak.focus[0]]
+    }
+    const missed=current.inbox.find(t=>t.last?.grade==='revise'&&!current.day.skills.some(s=>s.topic===t.topic&&s.mastered))
+    if(missed)return [missed.topic,'Попробуй ещё раз',missed.last.feedback.find(c=>c.status!=='ok')?.tip||missed.last.reaction]
+    const last=current.coach?.archive?.at(-1)
+    if(last&&!current.day.skills.some(s=>s.topic===last.opening.topic&&s.mastered))return ['live','Следующая тренировка',last.review.focus]
+    if(current.answers.length && current.stage!=='result'){
+      const topic=current.lesson?.title||current.topics.find(t=>t.id===current.task?.topic)?.title
+      return ['course','Вернись к плану',topic?'Текущая тема — «'+topic+'». Продолжи с сохранённого шага.':'Продолжи с сохранённого шага.']
+    }
+    if(!current.answers.length && !tasks.some(t=>t.done) && !current.inbox.some(t=>t.last) && current.experience.startsWith('Впервые'))
+      return ['course','С чего начать?','Три вопроса помогут подобрать уроки под твой опыт. Можно сразу перейти к семье, если хочется практики.']
+  }
+  const next=tasks.find(t=>!t.done)
+  if(next)return [next.key,m?'Собери объявление':'Начни с задачи дня',m?current.briefs[next.key].lesson:next.title+'. '+next.note+'.']
+  return [mapKey(m),'День завершён','Все три дела сделаны. Посмотри, что уже получается и какой навык стоит развить дальше.']
+}
+function milestones(node){
+  return `<span class="milestones">${node.milestones.map(([title,yes])=>
+    `<span class="${yes?'earned':''}"><span aria-hidden="true">${yes?'✓':'○'}</span> ${title}<span class="visually-hidden">${yes?' выполнено':' не выполнено'}</span></span>`
+  ).join('')}</span>`
+}
+function journey(m,full=false){
+  const nodes=pathNodes(m)
+  return `<div class="journey ${full?'expanded':''}">${nodes.map((n,i)=>`<button data-go="${n.key}" class="${n.done?'reached':n.active?'progressing':''}">
+    <span class="point">${n.done?icon('done'):'0'+(i+1)}</span>
+    <span class="node"><b>${safe(n.title)}</b><small>${n.status}</small>${full?`${milestones(n)}<span>${safe(n.detail)}</span>`:''}</span>${full?icon('next'):''}</button>`).join('')}</div>`
+}
+function mapView(m){
+  const total=pathNodes(m).filter(n=>n.done).length
+  return `<h1>Карта развития</h1>
+    <p>${m?'Получен разбор по '+total+' из 3 брифов. Повторная проверка покажет, что изменилось.':'Самостоятельно подтверждено навыков — '+total+' из 3. Свободные тренировки учитываются отдельно.'}</p>
+    ${journey(m,true)}
+    <small>Нажми на тему, чтобы открыть ${m?'редактор брифа':'тренировку с семьёй'}. Этапы доступны в любом порядке.</small>
+    <button class="primary" data-go="${m?'portfolio':'course'}">${m?'Сравнить свои работы':'Открыть личный план'}</button>
+    <button class="route" data-go="${m?'examples':'journal'}">${m?'Изучить примеры кампаний':'Посмотреть историю ответов'} →</button>`
+}
+function profile(m){
+  return `<h1>Личный кабинет</h1>
+    <p>Профиль хранится в сессии этого браузера. Обе роли доступны без сброса.</p>
+    <form id="settings"><label for="alias">Псевдоним</label><input id="alias" name="name" type="text" maxlength="32" required value="${safe(current.name)}">
+    <fieldset><legend>Какую роль открывать при входе?</legend>
+    ${[['sales','Менеджер по продажам'],['marketing','Маркетолог']].map(([key,name])=>`<label class="option"><input type="radio" name="role" value="${key}" ${(current.role||'sales')===key?'checked':''}>${name}</label>`).join('')}</fieldset>
+    ${button('Сохранить профиль')}</form>
+    <button class="route" data-go="${homeKey(m)}">Вернуться к задачам →</button>`
+}
+function cabinet(m){
+  if(page===accountKey(m))return profile(m)
+  if(page===mapKey(m))return mapView(m)
+  const tasks=dailyTasks(m), done=tasks.filter(t=>t.done).length
+  const [go,title,note]=recommend(m,tasks)
+  const date=new Date(current.day.date+'T12:00:00Z').toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long',timeZone:'UTC'})
+  return `<div class="horizon">
+    <div class="dateline">${safe(date)}</div>
+    <h1>Привет, ${safe(current.name)}!</h1>
+    <p>${done===3?'Все задачи на сегодня выполнены.':'Сегодня сделано '+done+' из 3 задач'}</p>
+    <div class="meter" aria-hidden="true">${tasks.map((_,i)=>`<i class="${i<done?'filled':''}"></i>`).join('')}</div>
+    </div>
+    <div class="today-grid">
+    <div class="agenda"><h2>Задачи дня</h2>
+      ${tasks.map(t=>`<div class="todo ${t.done?'complete':''}">
+        <button data-go="${t.key}"><span class="badge">${icon(t.done?'done':t.symbol)}</span>
+        <span><b>${safe(t.title)}</b><small>${t.done?'Выполнено':safe(t.note)}</small></span></button>
+        ${t.done?'':`<button class="swap" title="Заменить задачу" aria-label="Заменить задачу «${safe(t.title)}»" data-swap="${t.id}">${icon('swap')}</button>`}</div>`).join('')}
+      <small class="daily-note">Обновление в полночь по Калининграду</small>
+    </div>
+    <div class="nudge"><div class="dateline">${icon('star')} Совет наставника</div>
+      <h2>${safe(title)}</h2><p>${safe(note)}</p>
+      <button data-go="${go}">${({live:'К тренировке',mentor:'Спросить',course:'К плану',skills:'На карту',map:'На карту'})[go]||(m?'В редактор':'К диалогу')} ${icon('next')}</button></div>
+    </div>
+    <div class="map-title"><h2>Карта развития</h2><button class="route" data-go="${mapKey(m)}">Подробнее ${icon('next')}</button></div>
+    ${journey(m)}`
+}
+
+// Check the date on return from a sleeping tab as well as across midnight.
+// Merge only the calendar for the same revision, never discard an open draft.
+async function refreshDay(){
+  if(!current?.day||busy||!inCabinet(page)||document.hidden)return
+  const day=current.day.date
+  if(Date.now()<Date.parse(day+'T22:00:00Z'))return
+  const revision=current.revision
+  const latest=await api('state',undefined,'GET').catch(()=>null)
+  if(latest?.day && current?.day && current.revision===revision && latest.revision===revision &&
+     latest.day.date!==day){
+    current.day=latest.day
+    if(page==='home'||page==='creative')showPage(page)
+  }
+}
+setInterval(refreshDay,60000)
+document.addEventListener('visibilitychange',refreshDay)

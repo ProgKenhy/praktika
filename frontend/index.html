@@ -5,12 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Практика · Наставник</title>
 <link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/dashboard.css">
 <script defer src="/evidence.js"></script>
 <script defer src="/studio.js"></script>
+<script defer src="/dashboard.js"></script>
 <script defer src="/app.js"></script>
 </head>
 <body>
-<header><div class="brand"><svg width="35" height="35" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="#204839"/><path d="M8 26V11H28V26M18 11V26" stroke="#dcfda6" fill="none" stroke-width="4"/></svg>Практика</div><span class="company">Онлайн Гимназия №1</span><div id="roles" aria-label="Специальность" hidden><button data-go="inbox">Продажи</button><button data-go="studio">Маркетинг</button></div><button id="restart" hidden>Начать заново</button></header>
+<header><div class="brand"><svg width="35" height="35" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="#204839"/><path d="M8 26V11H28V26M18 11V26" stroke="#dcfda6" fill="none" stroke-width="4"/></svg>Практика</div><span class="company">Онлайн Гимназия №1</span><div id="roles" aria-label="Специальность" hidden><button data-go="inbox">Продажи</button><button data-go="studio">Маркетинг</button></div><button id="user" data-go="account" aria-label="Личный кабинет" hidden></button></header>
 <main><aside>
 <div class="art"><svg viewBox="0 0 400 278" role="img" aria-label="Горная тропа ведёт к вершине с флагом">
 <defs><clipPath id="sky"><rect width="400" height="278" rx="20"/></clipPath></defs>
@@ -30,5 +32,5 @@
 </aside>
 <section><div class="eyebrow" id="step"></div><div id="busy" role="status"></div><div id="view" aria-live="polite"></div><div id="workspace" hidden></div><p role="alert" id="error"></p></section>
 </main>
-<footer><span>Практика &nbsp; / &nbsp; Space 2026</span><span>Адаптация сотрудников</span></footer>
+<footer><span>Практика &nbsp; / &nbsp; Space 2026</span><span>Адаптация сотрудников</span><button id="restart" hidden>Начать заново</button></footer>
 </body></html>

@@ -139,7 +139,7 @@ function submitCampaign(form,action){
         showPage(key)
         const target=action==='save'?$('saveStatus'):$('critique')
         target.scrollIntoView({block:'center'})
-      }else if(['portfolio','studio'].includes(page))showPage(page)
+      }else if(inCabinet(page)||['portfolio','studio'].includes(page))showPage(page)
     }catch(error){
       if(page===key)$('saveStatus').textContent='Не сохранено'
       throw error

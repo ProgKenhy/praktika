@@ -230,7 +230,7 @@ function screen(s) {
       <small>Для демо выбери псевдоним. Вопросы и ответы получает внешний ИИ. Используй вымышленные данные.</small>
       <fieldset><legend>Какой у тебя опыт в этой роли?</legend>
       ${options('experience',['Впервые в продажах','До года','Больше года']).replace('>Впервые в продажах','>Начинаю')}</fieldset>
-      ${button('Открыть входящие')}</form>`
+      ${button('Открыть мой день')}</form>`
     case 'quiz':
       return `<h1 class="long">${safe(s.quiz.question)}</h1>
       <p>Вопрос ${s.answers.length+1} из ${s.topics.length} · Школьный тариф</p>
@@ -268,7 +268,8 @@ function render(s) {
   $('restart').hidden=intro
   $('desk').hidden=intro
   $('roles').hidden=intro
-  document.body.classList.remove('studio','sales-home')
+  $('user').hidden=intro
+  document.body.classList.remove('studio','sales-home','dashboard','overview')
   if(intro) {
     drafts.clear()
     campaigns.clear()
@@ -283,7 +284,7 @@ function render(s) {
     window.scrollTo(0,0)
     return
   }
-  if(started) page=location.hash.slice(1) || (s.answers.length?'course':'inbox')
+  if(started) page=location.hash.slice(1) || homeKey(s.role==='marketing')
   $('view').innerHTML=screen(s)
   if($('message')) $('message').value=drafts.get('course')||''
   showPage(page)
@@ -346,7 +347,7 @@ async function coachAction(action,text=''){
       drafts.delete('live')
       returnTo=''
     }
-    if(page===dest || page==='journal'||page==='inbox'){
+    if(inCabinet(page)||page===dest || page==='journal'||page==='inbox'){
       showPage(page)
       if(page===dest && (action==='say'||action==='ask')){
         const replies=$('workspace').querySelectorAll('.reply')
@@ -422,8 +423,13 @@ function mentor(){
 function showPage(key){
   const t=current.inbox.find(x=>x.topic===key)
   if(key==='mentor' && page!=='mentor')returnTo=(page==='live'||Object.hasOwn(subjects,page))?page:current.coach?.scene?'live':''
-  const marketing=isStudio(key)
-  page=(marketing || t || key==='live' || Object.hasOwn(tabs,key))?key:'inbox'
+  if(!inCabinet(key)&&!isStudio(key)&&!t&&key!=='live'&&!Object.hasOwn(tabs,key))key=homeKey(current.role==='marketing')
+  const marketing=isStudio(key)||isCreative(key)
+  page=key
+  document.body.classList.toggle('dashboard',inCabinet(page))
+  document.body.classList.toggle('overview',page===homeKey(marketing))
+  $('user').dataset.go=accountKey(marketing)
+  $('user').textContent=current.name[0].toUpperCase()
   document.body.classList.toggle('studio',marketing)
   document.body.classList.toggle('sales-home',page==='inbox')
   for(const el of $('roles').children)el.setAttribute('aria-pressed',String((el.dataset.go==='studio')===marketing))
@@ -432,12 +438,11 @@ function showPage(key){
   $('view').hidden=!course
   $('workspace').hidden=course
   $('error').textContent=''
-  const active=marketing?(studioTabs[page]?page:'studio'):((t||page==='live')?'inbox':page)
-  $('desk').innerHTML=Object.entries(marketing?studioTabs:tabs).map(([k,title])=>
-    `<button data-go="${k}" ${k===active?'aria-current="page"':''}>${title}</button>`).join('')
-  $('step').textContent=marketing?'Маркетинг · Учебные данные':course?'Мой план · '+(current.stage==='review'?'Разбор':labels[steps.indexOf(current.stage)]):
+  const active=inCabinet(page)?page:marketing?(studioTabs[page]?page:'studio'):((t||page==='live')?'inbox':page)
+  $('desk').innerHTML=sidebar(marketing,active)
+  $('step').textContent=inCabinet(page)?(marketing?'Маркетолог':'Менеджер по продажам'):marketing?'Маркетинг · Учебные данные':course?'Мой план · '+(current.stage==='review'?'Разбор':labels[steps.indexOf(current.stage)]):
     page==='live'?'Свободная тренировка':t?'Тренировка · Без зачёта':tabs[page]+' · Школьный тариф'
-  $('workspace').innerHTML=marketing?studioPage(page):course?'':page==='live'?live():t?family(t):page==='inbox'?inbox():page==='mentor'?mentor():journal()
+  $('workspace').innerHTML=inCabinet(page)?cabinet(marketing):marketing?studioPage(page):course?'':page==='live'?live():t?family(t):page==='inbox'?inbox():page==='mentor'?mentor():journal()
   if($('copyForm')){
     preview($('copyForm'))
     if($('editAgain'))$('editAgain').onclick=()=>$('copyForm').elements.body.focus()
@@ -448,6 +453,7 @@ function showPage(key){
   }
   syncControls()
   if(page==='mentor') loadLibrary()
+  if(page==='home'||page==='creative')refreshDay()
   window.scrollTo(0,0)
 }
 async function loadLibrary(){
@@ -463,6 +469,21 @@ async function loadLibrary(){
   } catch(e) { target.textContent=e.message }
 }
 function navigate(e){
+  const swap=e.target.closest('[data-swap]')
+  if(swap){
+    const role=isCreative(page)?'marketing':'sales'
+    const index=[...$('workspace').querySelectorAll('.swap')].indexOf(swap)
+    run(async()=>{
+      current=await api('swap',{role,task:swap.dataset.swap,date:current.day.date,revision:current.revision})
+      if(inCabinet(page)){
+        const y=window.scrollY
+        showPage(page)
+        window.scrollTo(0,y)
+        $('workspace').querySelectorAll('.swap')[index]?.focus({preventScroll:true})
+      }
+    })
+    return
+  }
   const restore=e.target.closest('[data-restore]')
   if(restore){
     const key=restore.dataset.restore, work=current.campaigns[key]
@@ -477,13 +498,17 @@ function navigate(e){
     if(confirm(reset==='discard'?'Удалить незавершённый разговор?':'Удалить переписку наставника, свободную тренировку и её разборы? Личный план останется.'))coachAction(reset)
     return
   }
-  const dest=e.target.closest('[data-go]')?.dataset.go
+  let dest=e.target.closest('[data-go]')?.dataset.go
+  if(dest && e.currentTarget===$('roles') && inCabinet(page)){
+    const map=page==='map'||page==='skills'
+    dest=map?mapKey(dest==='studio'):homeKey(dest==='studio')
+  }
   if(!dest) return
   history.pushState(null,'','#'+dest)
   showPage(dest)
 }
 if($('desk')){
-  $('roles').onclick=$('desk').onclick=$('workspace').onclick=navigate
+  $('user').onclick=$('roles').onclick=$('desk').onclick=$('workspace').onclick=navigate
   window.onpopstate=()=>{if(current?.inbox)showPage(location.hash.slice(1))}
   $('workspace').oninput=e=>{
     if(e.target.form?.id==='copyForm')editCampaign(e.target.form)
@@ -492,6 +517,14 @@ if($('desk')){
   $('view').oninput=e=>{if(e.target.id==='message')drafts.set('course',e.target.value)}
   $('workspace').onsubmit=e=>{
     e.preventDefault()
+    if(e.target.id==='settings'){
+      const payload=Object.fromEntries(new FormData(e.target))
+      run(async()=>{
+        current=await api('profile',{...payload,revision:current.revision})
+        showPage(homeKey(current.role==='marketing'))
+      })
+      return
+    }
     if(e.target.id==='copyForm'){
       if(!busy)submitCampaign(e.target,e.submitter?.value||'save')
       return
@@ -508,7 +541,7 @@ if($('desk')){
         const s=await sendReply(current.revision,text,$('waiting'),dest)
         drafts.delete(dest)
         current=s
-        if([dest,'journal','inbox'].includes(page))showPage(page)
+        if(inCabinet(page)||[dest,'journal','inbox'].includes(page))showPage(page)
       }finally{
         field.readOnly=false
         if($('waiting'))$('waiting').textContent=''
@@ -519,7 +552,6 @@ if($('desk')){
 $('view').onchange = e => {
   if(e.target.name==='role'){
     const marketing=e.target.value==='studio'
-    $('start').querySelector('.primary').textContent=marketing?'Открыть студию':'Открыть входящие'
     $('start').querySelector('[name=experience]').value=marketing?'Впервые в маркетинге':'Впервые в продажах'
   }
   if(e.target.name!=='workshop') return
@@ -568,8 +600,8 @@ $('view').onsubmit = e => {
   run(async()=>{
     if(form.id==='start'){
       const {role,...profile}=payload
-      const started=await api('start',profile)
-      history.replaceState(null,'','#'+role)
+      const started=await api('start',{...profile,role:role==='studio'?'marketing':'sales'})
+      history.replaceState(null,'','#'+homeKey(role==='studio'))
       render(started)
     }else render(await api('next',{...payload,revision:current.revision}))
   })

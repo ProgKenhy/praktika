@@ -1,0 +1,151 @@
+/* Shared navigation */
+body:not(.intro){width:min(1280px,95%);--nav:#eaf1e6;--accent:#204839;--tint:#d9f9a5}
+body.studio{--nav:#f1eef9;--accent:#413970;--tint:#e4ddff}
+body:not(.intro) header{height:80px}
+body:not(.intro) .art,#desk:before{display:none!important}
+#user,.initial{width:44px;height:44px;border-radius:50%;background:var(--tint);color:var(--accent);font-weight:760;flex:none}
+.initial{display:grid;place-items:center;background:white}
+#roles button[aria-pressed=true]{background:var(--accent);color:white}
+body:not(.intro) aside{background:var(--nav)}
+body:not(.intro) main{grid-template-columns:244px minmax(0,1fr);min-height:calc(100vh - 166px)}
+body:not(.intro) #desk:not([hidden]){display:flex;flex-direction:column;position:sticky;top:8px;gap:5px;padding:14px}
+body:not(.intro) #desk button{display:flex;align-items:center;text-align:left;gap:12px;padding:13px;font-size:15px;line-height:1.35;color:var(--accent);border-radius:13px}
+body:not(.intro) #desk button:hover{background:#ffffffb8}
+body:not(.intro) #desk [aria-current=page]{background:var(--accent);color:white}
+body:not(.intro) #desk [aria-current=page] svg{color:var(--tint)}
+body:not(.intro) #desk .identity{padding:10px 6px 20px;gap:10px;margin-bottom:12px;border-bottom:1px solid #26443620;background:transparent;color:var(--ink);border-radius:0}
+.identity span:nth-child(2){min-width:0;flex:1}
+.identity b,.identity small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.identity small{font-weight:450;font-size:13px;margin-top:3px}
+#desk .identity svg{color:var(--dim)!important;width:16px}
+#desk svg,.todo svg,.journey svg{flex:none}
+body:not(.intro):not(.sales-home):not(.studio):not(.dashboard) section{max-width:850px;justify-self:center;width:100%}
+body.dashboard section{padding:28px 4%;min-width:0}
+body.overview #step{display:none}
+body.dashboard:not(.overview) section{max-width:860px;width:100%;margin:auto}
+.dashboard h2{font-size:23px;margin:0;line-height:1.2;letter-spacing:-.03em}
+.dashboard h1{font-size:clamp(28px,3vw,42px)}
+.horizon{border-radius:22px;position:relative;isolation:isolate;overflow:hidden;background:#d0e9dd;padding:32px 4%;min-height:207px}
+.horizon:before{content:'';position:absolute;inset:0;z-index:-1;background:url('/harbour.svg') right center / auto 100% no-repeat}
+.studio .horizon{background:#e2e0fa}
+.studio .horizon:before{filter:hue-rotate(66deg)}
+.horizon h1{margin:18px 0 7px;letter-spacing:-.05em;max-width:60%;text-wrap:balance;overflow-wrap:anywhere}
+.horizon p{margin:0;color:var(--ink);font-weight:500;max-width:55%}
+.dateline{font-size:13px;letter-spacing:.04em;font-weight:650}
+.dateline:first-letter{text-transform:uppercase}
+.meter{display:flex;gap:5px;margin-top:17px;width:182px}
+.meter i{height:7px;flex:1;background:#ffffffd9;border-radius:9px}
+.meter i.filled{background:var(--accent)}
+.today-grid{display:grid;grid-template-columns:1.62fr 1fr;gap:30px;margin:30px 0 24px}
+.agenda h2{margin-bottom:10px}
+.todo,.todo button:first-child,.nudge button,.map-title,.map-title button,.nudge .dateline{display:flex;align-items:center}
+.todo{gap:4px;border-bottom:1px solid #e8eee8}
+.todo button:first-child{flex:1;min-width:0;padding:13px 0;gap:13px;text-align:left;line-height:1.35}
+.todo button:hover b,.journey button:hover b{text-decoration:underline;text-underline-offset:3px}
+.todo b,.node b{font-size:15px;display:block}
+.todo small,.node small,.daily-note{display:block;color:var(--dim);font-size:13px;font-weight:430;margin-top:4px}
+.badge,.swap,.point{display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:14px}
+.badge{background:#ffecd5;color:#8f5221}
+.todo:nth-of-type(2) .badge{background:#eee9ff;color:#5a478b}
+.todo:nth-of-type(3) .badge{background:#e3f2f8;color:#296579}
+.todo.complete .badge,.point.reached{background:#def7c3;color:#2d6735}
+.swap{color:#5f736b}
+.swap:hover{background:var(--nav)}
+.daily-note{margin-top:11px;font-size:12px}
+.nudge{display:flex;flex-direction:column;align-items:start;padding:25px;border-radius:20px;background:var(--accent);color:white}
+.nudge .dateline{gap:8px;color:var(--tint)}
+.nudge h2{margin:24px 0 12px}
+.nudge p{margin:0 0 22px;color:#ffffffdf;font-size:15px}
+.nudge button{margin-top:auto;gap:18px;min-height:44px;border-radius:28px;background:var(--tint);color:var(--accent);padding:10px 19px;font-size:14px}
+.nudge button:hover{background:white}
+.map-title{justify-content:space-between;margin-bottom:10px;gap:8px}
+.map-title button{font-size:14px;gap:8px;color:var(--accent)}
+.journey{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-radius:20px;padding:22px 10px;background:var(--nav)}
+.journey button{display:flex;align-items:center;text-align:left;gap:12px;position:relative;padding:5px 15px;line-height:1.3}
+.journey:not(.expanded) button+button{border-left:1px dashed #7e9c92}
+.point{background:white;color:var(--accent);border-radius:50%;font-size:14px}
+.progressing .point{background:var(--tint);border:1px dashed var(--accent)}
+.reached .point{background:var(--accent);color:white}
+.journey.expanded{display:block;background:transparent;padding:0}
+.journey.expanded button{padding:18px;width:100%;margin-bottom:20px;min-height:110px;background:var(--nav);border-radius:18px;gap:20px}
+.expanded button+button:before{position:absolute;content:'';left:40px;top:-20px;height:20px;border-left:2px dashed #91aaa0}
+.expanded .node{flex:1}
+.expanded .node span{display:block;margin-top:9px;font-weight:420;font-size:15px}
+#settings .option{margin-bottom:10px}
+@media(min-width:961px) and (max-width:1150px){
+ body:not(.intro) main{grid-template-columns:207px minmax(0,1fr)}
+ body:not(.intro) #desk:not([hidden]){padding:9px}
+ .horizon:before{background-size:58% auto;background-position:right bottom}
+ .journey:not(.expanded) button{padding:5px 8px;gap:8px}
+ .today-grid{gap:16px}
+}
+@media(max-width:960px){
+ body:not(.intro) main{display:block;min-height:0}
+ body:not(.intro) header{height:auto;min-height:66px}
+ body:not(.intro) .company{display:none}
+ body:not(.intro) aside{position:sticky;top:0;z-index:3;border-radius:14px}
+ body:not(.intro) #desk:not([hidden]){position:static;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px;padding:5px}
+ body:not(.intro) #desk .identity{display:none}
+ body:not(.intro) #desk button{justify-content:center;gap:5px;font-size:14px;padding:7px 3px;min-height:44px}
+ body:not(.intro) #desk svg{width:16px}
+ .horizon:before{background-size:60% auto;background-position:right bottom}
+ .today-grid{gap:16px}
+ html{scroll-padding-top:110px}
+ body.dashboard section{padding:20px 2%}
+ .journey:not(.expanded) button{padding:5px 9px;gap:8px}
+}
+@media(max-width:760px){
+ body:not(.intro) header{justify-content:space-between}
+ #user{margin-left:auto}
+ body:not(.intro) #desk button{font-size:clamp(11px,3vw,14px)}
+ .horizon{padding:22px 18px;min-height:190px}
+ .today-grid{grid-template-columns:minmax(0,1fr);margin:22px 0 15px}
+ .journey:not(.expanded){display:block;padding:8px 10px}
+ .journey:not(.expanded) button{width:100%;padding:12px 8px;gap:15px}
+ .journey:not(.expanded) button+button{border-left:none;border-top:1px solid #26443615}
+ .dashboard h2{font-size:20px}
+ .nudge{padding:20px}
+ .nudge h2{margin:15px 0 9px}
+ .nudge p{margin-bottom:16px}
+ .todo button:first-child{gap:10px}
+ .expanded button{gap:10px}
+ .horizon h1{max-width:78%}
+ footer #restart{margin-left:0}
+}
+@media(max-width:550px){
+ body:not(.intro) #desk svg{display:none}
+ .horizon{min-height:222px;padding-bottom:102px}
+ .horizon:before{background-size:auto 137px;right:-13px}
+ .horizon h1,.horizon p{max-width:100%}
+ .horizon h1{margin-top:10px}
+ .horizon p{font-size:14px}
+ .meter{margin-top:10px;width:105px}
+ .map-title button{font-size:13px}
+ .todo b,.node b{font-size:14px}
+ .expanded button{padding:14px;gap:10px}
+ .expanded button+button:before{left:36px}
+}
+@media(max-width:365px){
+ body:not(.intro) #desk button{font-size:11px;white-space:normal;text-align:center}
+ .map-title button svg{display:none}
+ .swap{width:40px}
+}
+.horizon:before{mask-image:linear-gradient(to bottom,transparent 0,#000 22%)}
+.expanded .node .milestones{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.expanded .milestones>span{display:inline-flex;gap:5px;margin:0;font-size:13px;border-radius:20px;padding:5px 10px;background:white;color:var(--dim)}
+.expanded .milestones>span.earned{background:var(--accent);color:white}
+.expanded .milestones span span{margin:0;font-weight:650;font-size:13px}
+.visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media(min-width:961px) and (max-width:1150px),(min-width:551px) and (max-width:960px){
+ .horizon:before{mask-image:linear-gradient(to bottom,transparent 18%,#000 46%)}
+}
+@media(max-width:550px){
+ .horizon{padding-bottom:132px}
+ .horizon:before{mask-image:linear-gradient(to top,#000 0 93px,transparent 135px)}
+ .expanded button{align-items:flex-start;padding:15px;gap:10px}
+ .expanded button>svg{display:none}
+ .expanded .node .milestones{gap:4px}
+ .expanded .milestones>span,.expanded .milestones span span{font-size:12px}
+ .expanded .point{width:32px;height:32px}
+ .expanded button+button:before{left:31px}
+}
