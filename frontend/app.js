@@ -7,10 +7,42 @@ const options = (key, items) => items.map((item, i) =>
   `<label class="option"><input type="radio" name="${key}" value="${key==='experience'?safe(item):i}" required>${safe(item)}</label>`).join('')
 let current
 async function api(path, body, method='POST') {
-  const res = await fetch('/api/'+path, {method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
-  const data = await res.json()
-  if(!res.ok) throw Error(typeof data.detail==='string'?data.detail:'Проверь введённые данные.')
+  const controller = new AbortController()
+  const timer = setTimeout(()=>controller.abort(), ['reply','question'].includes(path)?100000:10000)
+  let res, data
+  try {
+    res = await fetch('/api/'+path, {method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:controller.signal})
+    data = await res.json()
+  } catch {
+    const message = controller.signal.aborted?'Сервер долго не отвечает.':'Не удалось получить ответ сервера.'
+    throw Error(message+' Проверь соединение и попробуй ещё раз.')
+  } finally {
+    clearTimeout(timer)
+  }
+  if(!res.ok) throw Object.assign(Error(typeof data.detail==='string'?data.detail:'Проверь введённые данные.'),{status:res.status})
   return data
+}
+async function sendReply(revision,text,pending) {
+  const slow = setTimeout(()=>{
+    pending.textContent='Ответ отправлен. Проверка занимает больше времени, чем обычно. Повторно отправлять текст не нужно.'
+  },8000)
+  try {
+    return await api('reply',{revision,text})
+  } catch(error) {
+    // A disconnected client may have missed a successful write. Read once,
+    // never replay the paid request automatically.
+    if(error.status && error.status!==409 && error.status<500) throw error
+    clearTimeout(slow)
+    pending.textContent='Проверяю, сохранился ли ответ…'
+    const state = await api('state',undefined,'GET').catch(()=>null)
+    if(state?.revision===revision+1) {
+      const saved = state.stage==='review'?state.attempts.at(-1)?.reply:state.task?.exchange?.first_reply
+      if(saved===text.trim()) return state
+    }
+    throw error
+  } finally {
+    clearTimeout(slow)
+  }
 }
 async function run(action) {
   $('error').textContent=''
@@ -236,7 +268,7 @@ $('view').onsubmit = e => {
       current.task.parent+' печатает…':'Наставник сверяет твой ответ с правилами гимназии…'
     run(async()=>{
       try {
-        const s=await api('reply',{revision:current.revision,text:payload.text})
+        const s=await sendReply(current.revision,payload.text,pending)
         render(s)
       } finally {
         field.readOnly=false

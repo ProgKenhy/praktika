@@ -6,6 +6,7 @@ import os
 import secrets
 import sqlite3
 import time
+from threading import Lock
 from urllib.parse import urlsplit
 from contextlib import contextmanager, closing
 from pathlib import Path
@@ -283,9 +284,36 @@ class Reply(BaseModel):
     text: str = Field(min_length=3, max_length=1200)
 
 
+# The demo runs one Uvicorn worker. Hold this lock only for set access,
+# never during SQLite operations or the upstream request.
+_active_replies = set()
+_active_lock = Lock()
+
+
+@contextmanager
+def pending_reply(sid, revision):
+    key = (sid, revision)
+    with _active_lock:
+        if key in _active_replies:
+            raise HTTPException(
+                409, "Ответ уже проверяется. Дождись результата и обнови страницу."
+            )
+        _active_replies.add(key)
+    try:
+        yield
+    finally:
+        with _active_lock:
+            _active_replies.remove(key)
+
+
 @app.post("/api/reply")
 def reply(message: Reply, request: Request):
-    sid, rev, data = current(request, message.revision)
+    with pending_reply(request.cookies.get(COOKIE), message.revision):
+        sid, rev, data = current(request, message.revision)
+        return assess_reply(message, sid, rev, data)
+
+
+def assess_reply(message, sid, rev, data):
     if data["stage"] != "practice":
         raise HTTPException(409, "Сначала перейди к практике.")
     text = message.text.strip()
@@ -302,6 +330,8 @@ def reply(message: Reply, request: Request):
             ) from None
         if str(error) == "OpenRouter limit":
             detail = "Лимит резервной модели исчерпан."
+        elif error.category in {"ReadTimeout", "ConnectTimeout"}:
+            detail = "Сервис ИИ не успел ответить."
         elif str(error).startswith("HTTP 503"):
             detail = "Сервис ИИ временно перегружен."
         else:
