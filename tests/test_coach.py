@@ -90,7 +90,9 @@ class CoachTests(TestCase):
         for key in ["attempts", "answers", "stage", "plan"]:
             self.assertEqual(after[key], self.start[key])
         self.send(
-            "create", "", {"parent": "Ира", "text": "А ещё раз?", "topic": "product"}
+            "create",
+            "Ещё одна пересдача",
+            {"parent": "Ира", "text": "А ещё раз?", "topic": "product"},
         )
         self.assertEqual(self.call.call_args.args[1]["previous"][0]["focus"], "Отказ")
         self.send("discard")
@@ -107,3 +109,72 @@ class CoachTests(TestCase):
         self.assertEqual(len(scene["turns"]), 12)
         self.client.delete("/api/state")
         self.assertEqual(self.state(), {"stage": "intro"})
+
+    def test_auto_rotation_survives_discard(self):
+        for topic, tag, line in [
+            ("process", "Ира", "Сын пропустил контрольную из-за сборов."),
+            ("product", "Лев", "Можно изменить оценку за написанную работу?"),
+            ("promise", "Яна", "Подтвердите время на субботу."),
+        ]:
+            self.send("create", "", {"parent": tag, "topic": topic, "text": line})
+            self.assertEqual(self.call.call_args.args[1]["target"], topic)
+            self.send("discard")
+        self.send(
+            "create",
+            "Снова про сборы",
+            {
+                "parent": "Олег",
+                "topic": "process",
+                "text": "Сын пропустил контрольную из-за сборов!",
+            },
+        )
+        self.assertEqual(self.call.call_args.args[1]["target"], "process")
+        self.assertTrue(self.state()["coach"]["scene"]["prepared"])
+
+    def test_bad_promise_uses_distinct_prepared_scenario(self):
+        self.send(
+            "create",
+            "Хочу запись",
+            {"parent": "Ева", "topic": "promise", "text": "А можно без надзора?"},
+        )
+        scene = self.state()["coach"]["scene"]
+        self.assertTrue(scene["prepared"])
+        self.assertNotIn("надзор", scene["opening"]["text"])
+        self.send(
+            "finish",
+            "Проверим расписание",
+            {"quote": "Проверим", "focus": "Расписание", "text": "Без гарантий"},
+        )
+        self.assertEqual(list(self.call.call_args.args[1]["rules"]), ["promise"])
+        self.assertIsInstance(self.call.call_args.args[1]["opening"], str)
+
+    def test_explicit_time_takes_priority(self):
+        self.send(
+            "create",
+            "Только четверг 14:30",
+            {"parent": "Ева", "topic": "process", "text": "Сын был на сборах."},
+        )
+        self.assertEqual(self.call.call_args.args[1]["target"], "promise")
+        self.assertEqual(self.state()["coach"]["scene"]["opening"]["topic"], "promise")
+
+        self.assertIn(
+            "четверг 14:30", self.state()["coach"]["scene"]["opening"]["text"]
+        )
+
+    def test_bad_review_format_is_retried_only_once(self):
+        self.create()
+        self.call.reset_mock()
+        self.call.side_effect = [
+            ({"text": "недостаточно"}, {}),
+            (
+                {
+                    "quote": "Привет",
+                    "text": "Нужно ответить на вопрос.",
+                    "focus": "Ответ",
+                },
+                {},
+            ),
+        ]
+        self.send("finish", "Привет")
+        self.assertEqual(self.call.call_count, 2)
+        self.assertNotIn("недостаточно", str(self.call.call_args))

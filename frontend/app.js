@@ -311,7 +311,7 @@ function live(){
     </form>
     <button class="route" data-go="mentor">Обсудить с наставником →</button>`
   return `<h1 class="long">${safe(scene.opening.parent)} · диалог</h1>
-    <small>Виртуальный клиент. Тренировка без зачёта.</small>
+    <small>${scene.prepared?"Подготовленная ситуация · ":""}Виртуальный клиент. Тренировка без зачёта.</small>
     <div class="thread">${transcript(scene)}</div>
     <form id="liveChat">
       <label for="draft">Ответ семье</label>
