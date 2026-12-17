@@ -39,7 +39,10 @@ def remember(state):
             "role": role,
             "first": shift.labels(role)[s["first"]],
             "decision": s.get("decision", "first"),
-            "status": next(e["text"] for e in reversed(s["log"]) if not e["mentor"]),
+            "status": next(
+                (e["text"] for e in reversed(s["log"]) if not e["mentor"]),
+                "Задача в работе",
+            ),
             "next": plan["why"] if plan else "",
         }
         history = [h for h in history if (h["role"], h["date"]) != (role, day["date"])]

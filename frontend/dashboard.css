@@ -177,3 +177,22 @@ body.dashboard:not(.overview) section{max-width:860px;width:100%;margin:auto}
 .next-shift svg{flex:none}
 .next-shift b{display:block;margin-bottom:3px}
 .todo .from-day{display:block;color:var(--accent);font-size:12px;font-weight:650;margin-bottom:4px}
+.memory-card{padding:22px;border-radius:20px;margin:12px 0 22px;background:var(--nav);overflow-wrap:anywhere}
+.memory-card .pulse{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:650;margin-bottom:12px;color:var(--accent)}
+.memory-card p,.secret p{font-size:15px;line-height:1.55;margin:10px 0}
+.memory-card small,.memory-item span,.memory-item b{display:block;line-height:1.5}
+.memory-card details{background:white;border:0;border-radius:12px;margin:14px 0 0;padding:14px}
+.memory-item{border-top:1px solid #26443621;margin-top:12px;padding-top:12px;font-size:14px}
+.memory-item b{margin:5px 0}
+.memory-card button,.secret button{display:block;min-height:44px}
+.memory-card .danger{color:#943b31}
+.secret{color:var(--ink);border:0;border-radius:20px;width:min(450px,94vw);padding:24px}
+.secret::backdrop{background:#15281fcc}
+.secret input{font-family:monospace;font-size:16px}
+#resumePanel{margin:12px 0 18px;background:#eef5e9;padding:14px 18px;border-radius:14px}
+#resumePanel input{display:block;width:100%;min-width:0;background:white;border:1px solid #b7c8bd;padding:12px;border-radius:12px}
+#resumePanel small{display:block;margin-top:8px}
+.memory-link{display:flex;align-items:center;text-align:left;gap:12px;width:100%;margin-top:18px;background:var(--nav);color:var(--accent);border-radius:14px;padding:14px 18px;font-size:15px}
+.memory-link svg{flex:none}
+.memory-link span{flex:1}
+.memory-card details{max-height:340px;overflow:auto}

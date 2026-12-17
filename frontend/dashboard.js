@@ -139,7 +139,7 @@ function mapView(m){
 }
 function profile(m){
   return `<h1>Личный кабинет</h1>
-    <p>Профиль хранится в сессии этого браузера. Обе роли доступны без сброса.</p>
+    ${memoryCard()}
     <form id="settings"><label for="alias">Псевдоним</label><input id="alias" name="name" type="text" maxlength="32" required value="${safe(current.name)}">
     <fieldset><legend>Какую роль открывать при входе?</legend>
     ${[['sales','Менеджер по продажам'],['marketing','Маркетолог']].map(([key,name])=>`<label class="option"><input type="radio" name="role" value="${key}" ${(current.role||'sales')===key?'checked':''}>${name}</label>`).join('')}</fieldset>
@@ -173,7 +173,9 @@ function cabinet(m){
       <button data-go="${go}">${({live:'К тренировке',mentor:'Спросить',course:'К плану',skills:'На карту',map:'На карту'})[go]||(m?'В редактор':'К диалогу')} ${icon('next')}</button></div>
     </div>
     <div class="map-title"><h2>Карта развития</h2><button class="route" data-go="${mapKey(m)}">Подробнее ${icon('next')}</button></div>
-    ${journey(m)}`
+    ${journey(m)}
+    <button class="memory-link" data-go="${accountKey(m)}">${icon('time')}
+      <span>${current.persistent?'Память включена · История решений':'Сохранить прогресс между сессиями'}</span>${icon('next')}</button>`
 }
 
 // Check the date on return from a sleeping tab as well as across midnight.
@@ -204,7 +206,7 @@ function shiftPanel(m,inline=false){
   const tomorrow=current.day.tomorrow?.[m?'marketing':'sales']
   const name=k=>k==='live'?'Репетиция':m?current.briefs[k].title:current.inbox.find(t=>t.topic===k).parent
   const title=opening?(m?'Два брифа на одно окно. С чего начнём?':'Две семьи написали одновременно. Кому ответишь первым?'):
-    log.filter(e=>!e.mentor).at(-1).text
+    (log.filter(e=>!e.mentor).at(-1)?.text||'Задача в работе')
   const note=log.at(-1)?.text
   const context=k=>m?current.briefs[k].goal:({
     process:'Дочь пропустила контрольную из-за сборов. Как теперь её написать?',
@@ -286,4 +288,67 @@ function watchPause(){
     box.append(dismiss)
     form.append(box)
   },30000)
+}
+
+function memoryCard(){
+  const enabled=current.persistent
+  const actions={first:'Выбор приоритета',next:'Взять вторую задачу',review:'Проверить макет',
+    headline:'Сменить заголовок',handoff:'Передать коллеге',rehearse:'Провести репетицию'}
+  const history=[...(current.decisions||[])].reverse()
+  return `<div class="memory-card">
+    <div class="pulse">${icon('time')} Память наставника · ${enabled?'Включена':'Гостевой режим'}</div>
+    <h2>${enabled?'Прогресс сохраняется':'Продолжить на другом устройстве'}</h2>
+    <p>${enabled?'Используй личный код на экране знакомства. Вход завершит предыдущую сессию.':'Включи память, чтобы возвращаться по личному коду. Без него восстановить профиль после выхода не получится.'}</p>
+    <small>На сервере сохраняются профиль, задания, решения, переписка и сохранённые макеты обеих ролей. Срок — 30 дней с последнего входа или сохранения. Используй вымышленные данные.</small>
+    ${enabled?`<details open><summary>История решений · ${history.length}</summary>
+      ${history.map(h=>`<div class="memory-item"><small>${safe(h.date.split('-').reverse().join('.'))} · ${h.role==='sales'?'Продажи':'Маркетинг'}</small>
+        <b>${safe(h.first)} · ${safe(actions[h.decision]||actions.first)}</b>
+        <span>${safe(h.status)}</span>${h.next?`<small>План на тот момент · ${safe(h.next)}</small>`:''}</div>`).join('')||'<p>Здесь появятся итоги ситуаций после выбора задачи смены.</p>'}
+    </details>
+    <button class="primary" data-memory="logout">Выйти из профиля</button>
+    <button class="route" data-memory="rotate">Заменить личный код</button>
+    <button class="route danger" data-memory="delete">Удалить профиль и прогресс</button>`:
+    '<button class="primary" data-memory="enable">Включить память и получить код</button>'}
+  </div>`
+}
+function showCode(code){
+  const dialog=document.createElement('dialog')
+  dialog.className='secret'
+  dialog.setAttribute('aria-labelledby','keyLabel')
+  dialog.innerHTML=`<h2 id="keyLabel">Сохрани личный код</h2>
+    <p>Показываем его один раз. Любой, кто знает код, может открыть и удалить твой профиль. Храни код в менеджере паролей.</p>
+    <input type="text" readonly autocomplete="off" aria-label="Личный код">
+    <button class="route" id="copyKey">Скопировать код</button>
+    <button class="primary" id="closeKey">Код сохранён</button>`
+  document.body.append(dialog)
+  const field=dialog.querySelector('input')
+  field.value=code
+  $('copyKey').onclick=async e=>{
+    field.select()
+    try{await navigator.clipboard.writeText(code); e.target.textContent='Скопировано'}
+    catch{e.target.textContent='Скопируй выделенный код вручную'}
+  }
+  $('closeKey').onclick=()=>dialog.close()
+  dialog.onclose=()=>dialog.remove()
+  dialog.showModal()
+}
+function memoryAction(action){
+  if(action==='delete')return $('restart').click()
+  if(action==='logout'){
+    if(!confirm('Сохрани личный код перед выходом. Несохранённый текст в этой вкладке пропадёт. Выйти?'))return
+    return run(async()=>{
+      const intro=await api('logout',{revision:current.revision})
+      history.replaceState(null,'',location.pathname)
+      render(intro)
+      $('resumePanel').open=true
+      $('accessCode').focus()
+    })
+  }
+  if(action==='rotate'&&!confirm('Прежний код сразу перестанет работать. Выпустить новый?'))return
+  run(async()=>{
+    const result=await api('memory',{revision:current.revision})
+    current=result.state
+    if(page==='account'||page==='author')showPage(page)
+    showCode(result.code)
+  })
 }

@@ -1,0 +1,82 @@
+// Only use an isolated loopback test server. Never print or screenshot the code.
+const {chromium}=require('playwright')
+const assert=require('node:assert/strict')
+const url='http://127.0.0.1:'+Number(process.env.PORT||8141)
+;(async()=>{
+ const browser=await chromium.launch({executablePath:process.env.CHROME||'/opt/google/chrome/chrome'})
+ try{
+  for(const width of [390,1440,320]){
+   const errors=[]
+   async function visit(){
+     const p=await browser.newPage({viewport:{width,height:900},isMobile:width<500})
+     p.setDefaultTimeout(6000)
+     p.on('pageerror',err=>errors.push(err.message))
+     p.on('dialog',d=>d.accept())
+     await p.goto(url)
+     await p.waitForSelector('#start')
+     return p
+   }
+   const a=await visit()
+   await a.fill('#name','Лена')
+   await a.locator('[name=experience]').first().check()
+   await a.click('#start button')
+   await a.locator('.shift [data-choice]').first().click()
+   await a.waitForSelector('#chat')
+   await a.click('#user')
+   const issue=async(p,action)=>{
+     await p.click('[data-memory='+action+']')
+     await p.waitForSelector('.secret input')
+     const code=await p.inputValue('.secret input')
+     assert.ok(code.length>=30)
+     await p.click('#closeKey')
+     await p.waitForSelector('.secret',{state:'detached'})
+     return code
+   }
+   const code=await issue(a,'enable')
+   await a.click('#roles [data-go=studio]')
+   await a.locator('.shift [data-choice]').last().click()
+   await a.fill('[name=title]','Приглашение')
+   await a.fill('[name=body]','Сохрани этот макет')
+   await a.fill('[name=cta]','Открыть')
+   await a.click('[value=save]')
+   await a.waitForSelector('[data-choice=headline]')
+   await a.click('#user')
+   await a.click('[data-memory=logout]')
+   await a.waitForSelector('#accessCode')
+   const b=await visit()
+   await b.click('#resumePanel summary')
+   async function login(p,key){
+     await p.fill('#accessCode',key)
+     await p.click('#resume button')
+   }
+   await login(b,code)
+   await b.waitForSelector('.agenda')
+   await b.click('.memory-link')
+   await b.waitForSelector('.memory-item')
+   assert.equal(await b.locator('.memory-item').count(),2)
+   assert.equal(await b.evaluate(()=>document.documentElement.scrollWidth),width)
+   if(process.env.SHOTS)await b.screenshot({path:process.env.SHOTS+'/'+width+'profile.png',fullPage:true})
+   const replacement=await issue(b,'rotate')
+   await login(a,code)
+   await a.waitForSelector('#error:not(:empty)')
+   await login(a,replacement)
+   await a.waitForSelector('.agenda')
+   await b.reload()
+   await b.waitForSelector('#start')
+   await a.click('#roles [data-go=studio]')
+   await a.click('[data-choice=headline]')
+   await a.waitForSelector('#copyForm')
+   assert.equal(await a.inputValue('[name=body]'),'Сохрани этот макет')
+   await a.click('#user')
+   await a.click('[data-memory=delete]')
+   await a.waitForSelector('#start')
+   await b.click('#resumePanel summary')
+   await login(b,replacement)
+   await b.waitForSelector('#error:not(:empty)')
+   assert.deepEqual(errors,[])
+   await a.close()
+   await b.close()
+   console.log(width,'memory OK')
+  }
+ }finally{await browser.close()}
+})().catch(err=>{console.error(err);process.exitCode=1})

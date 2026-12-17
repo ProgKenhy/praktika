@@ -64,7 +64,7 @@ function portfolio(){
   const keys=Object.keys(current.briefs).filter(k=>current.campaigns?.[k]||campaigns.has(k))
   return `<h1>Мои работы</h1><p>Здесь собраны черновики и три последние проверки по каждому брифу. Ничего не публикуется.</p>
     ${keys.map(k=>`<article class="campaign"><div>${cover(k)}</div><div><h2>${safe(current.briefs[k].title)}</h2>
-      <small>${campaigns.has(k)?'Изменения только в этой вкладке':'Сохранено в сессии'}</small>
+      <small>${campaigns.has(k)?'Изменения только в этой вкладке':(current.persistent?'Сохранено в профиле':'Сохранено в сессии')}</small>
       ${versions(k)}<button class="route" data-go="${k}">В редактор →</button></div></article>`).join('')}
     <button class="primary" data-go="studio">${keys.length?'Все брифы':'Выбрать первую задачу'}</button>`
 }
@@ -96,7 +96,7 @@ function editor(key){
         <div id="copyHint" aria-live="polite"></div>
         <button class="primary" value="review">${reviewed?'Сравнить с прошлой версией':'Получить разбор ИИ'}</button>
         <button class="route" value="save">Сохранить черновик</button>
-        <small id="saveStatus" role="status">${campaigns.has(key)?'Изменения только в этой вкладке':work?'Сохранено в сессии':''}</small>
+        <small id="saveStatus" role="status">${campaigns.has(key)?'Изменения только в этой вкладке':work?(current.persistent?'Сохранено в профиле':'Сохранено в сессии'):''}</small>
       </form>
       ${shiftPanel(true,true)}
     </div><div><div class="proof">

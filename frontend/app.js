@@ -220,6 +220,11 @@ function screen(s) {
     case 'intro':
       return `<h1>Твоя первая смена</h1>
       <p>Выбери, с чего начать. Между ролями можно переключаться в любой момент.</p>
+      <details id="resumePanel"><summary>Уже есть личный код? Продолжить</summary>
+        <form id="resume"><label for="accessCode">Личный код</label>
+        <input id="accessCode" name="code" type="password" maxlength="100" required autocomplete="off" spellcheck="false">
+        <small>Вход завершит предыдущую сессию этого профиля.</small>
+        ${button('Войти по коду')}</form></details>
       <form id="start">
       <div class="role-pick">
         <label><input type="radio" name="role" value="inbox" checked><b>Продажи</b><span>Переговоры с семьями и разбор диалога</span></label>
@@ -266,11 +271,14 @@ function render(s) {
   const intro=s.stage==='intro'
   document.body.classList.toggle('intro',intro)
   $('restart').hidden=intro
+  $('restart').textContent=s.persistent?'Удалить профиль':'Начать заново'
   $('desk').hidden=intro
   $('roles').hidden=intro
   $('user').hidden=intro
   document.body.classList.remove('studio','sales-home','dashboard','overview')
   if(intro) {
+    $('desk').replaceChildren()
+    $('user').textContent=''
     drafts.clear()
     campaigns.clear()
     returnTo=''
@@ -418,7 +426,7 @@ function mentor(){
       ${button('Спросить')}</form>
     ${liveEntry()}
     <details><summary>Что помнит наставник</summary>
-      <p>В этой сессии доступны 12 последних обменов, текущий разговор и 5 разборов. Учебный прогресс хранится отдельно.</p>
+      <p>Доступны 12 последних обменов, текущий разговор и 5 разборов. ${current.persistent?'Наставник учитывает до трёх последних решений в продажах. Очистка оставит историю решений.':''} Учебный прогресс хранится отдельно.</p>
       <button data-reset="forget" class="back">Очистить память свободного режима</button>
     </details>
     <h2>Правила гимназии</h2><div id="library"></div>`
@@ -472,6 +480,8 @@ async function loadLibrary(){
   } catch(e) { target.textContent=e.message }
 }
 function navigate(e){
+  const memory=e.target.closest('[data-memory]')?.dataset.memory
+  if(memory)return memoryAction(memory)
   const option=e.target.closest('[data-choice]')?.dataset.choice
   if(option)return chooseShift(option)
   const swap=e.target.closest('[data-swap]')
@@ -605,7 +615,12 @@ $('view').onsubmit = e => {
   if(form.id==='plan') payload.conversation=payload.conversation==='on'
   if(form.id==='quiz') payload.choice=Number(payload.choice)
   run(async()=>{
-    if(form.id==='start'){
+    if(form.id==='resume'){
+      const resumed=await api('resume',{code:payload.code.trim()})
+      form.reset()
+      history.replaceState(null,'','#'+homeKey(resumed.role==='marketing'))
+      render(resumed)
+    }else if(form.id==='start'){
       const {role,...profile}=payload
       const started=await api('start',{...profile,role:role==='studio'?'marketing':'sales'})
       history.replaceState(null,'','#'+homeKey(role==='studio'))
@@ -614,8 +629,8 @@ $('view').onsubmit = e => {
   })
 }
 $('restart').onclick=()=> {
-  if(confirm('Удалить прогресс в этом браузере и начать сначала?')) run(async()=>{
-    const s=await api('state',undefined,'DELETE')
+  if(confirm(current.persistent?'Удалить профиль, личный код, переписку и прогресс обеих ролей навсегда?':'Удалить прогресс в этом браузере и начать сначала?')) run(async()=>{
+    const s=await api('state?revision='+current.revision,undefined,'DELETE')
     history.replaceState(null,'',location.pathname)
     render(s)
   })
