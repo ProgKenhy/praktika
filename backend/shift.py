@@ -84,6 +84,7 @@ def decide(day, role, option, tz, title=""):
     if s["phase"] == "start":
         start(s, role, option, tz)
         return True
+    s["decision"] = option
     other = labels(role)[s["other"]]
     if option == "rehearse":
         s.update(phase="rehearse", target="live")

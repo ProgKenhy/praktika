@@ -18,7 +18,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, StrictInt, StrictBool
 
 from .coach import advise, rehearse
-from . import shift, workday
+from . import memory, shift, workday
 from .marketing import Campaign, BRIEFS, assess
 from .mentor import answer
 from .model import ModelError
@@ -56,6 +56,7 @@ def db():
         conn.execute(
             "CREATE TABLE IF NOT EXISTS learners (id TEXT PRIMARY KEY, rev INTEGER, data TEXT)"
         )
+        memory.prepare(conn)
         if ORIGIN:
             conn.execute(
                 "CREATE TABLE IF NOT EXISTS demo_sessions (id TEXT PRIMARY KEY, expires INTEGER, calls INTEGER DEFAULT 0)"
@@ -92,15 +93,25 @@ def load(request):
     return sid, row[0], json.loads(row[1])
 
 
-def save(sid, rev, state):
+def save(sid, rev, state, *, enable=False):
+    if enable:
+        state["persistent"] = True
+    if state.get("persistent"):
+        memory.remember(state)
+    data = json.dumps(state, ensure_ascii=False)
     with db() as conn:
         changed = conn.execute(
             "UPDATE learners SET rev=rev+1,data=? WHERE id=? AND rev=?",
-            (json.dumps(state, ensure_ascii=False), sid, rev),
+            (data, sid, rev),
         )
         if not changed.rowcount:
             raise HTTPException(409, "Шаг уже изменился. Обнови страницу.")
-    return present(rev + 1, state)
+        if enable:
+            code = memory.enable(conn, sid, data, lifetime())
+        elif state.get("persistent"):
+            memory.update(conn, sid, data)
+    result = present(rev + 1, state)
+    return {"code": code, "state": result} if enable else result
 
 
 def present(rev, state):
@@ -227,15 +238,23 @@ def start(profile: Profile, request: Request, response: Response):
                 (sid, int(time.time()) + 86400),
             )
         conn.execute("INSERT INTO learners VALUES(?,0,?)", (sid, json.dumps(data)))
+    set_session(response, request, sid)
+    return present(0, data)
+
+
+def lifetime():
+    return 86400 if ORIGIN else 7 * 86400
+
+
+def set_session(response, request, sid):
     response.set_cookie(
         COOKIE,
         sid,
         httponly=True,
         samesite="strict",
         secure=bool(ORIGIN) or request.url.scheme == "https",
-        max_age=86400 if ORIGIN else 7 * 86400,
+        max_age=lifetime(),
     )
-    return present(0, data)
 
 
 Choice = Annotated[StrictInt, Field(ge=0, le=2)]
@@ -338,6 +357,43 @@ def decision(change: Decision, request: Request):
     if day["date"] != change.date or not shift.decide(day, change.role, change.option, workday.LOCAL, title):
         raise HTTPException(409, "Ситуация изменилась. Обнови кабинет.")
     return save(sid, rev, data)
+
+
+class MemoryChange(BaseModel):
+    revision: StrictInt
+
+
+class Access(BaseModel):
+    code: str = Field(max_length=100)
+
+
+@app.post("/api/memory")
+def enable_memory(change: MemoryChange, request: Request):
+    sid, rev, data = current(request, change.revision)
+    return save(sid, rev, data, enable=True)
+
+
+@app.post("/api/resume")
+def resume(access: Access, request: Request, response: Response):
+    sid = secrets.token_urlsafe(32)
+    with db() as conn:
+        if conn.execute("SELECT 1 FROM learners WHERE id=?", (request.cookies.get(COOKIE),)).fetchone():
+            raise HTTPException(409, "Сначала выйди из текущего профиля.")
+        rev, data = memory.restore(conn, access.code, sid, lifetime(), bool(ORIGIN))
+    set_session(response, request, sid)
+    return present(rev, json.loads(data))
+
+
+@app.post("/api/logout")
+def logout(change: MemoryChange, request: Request, response: Response):
+    sid, rev, data = current(request, change.revision)
+    if not data.get("persistent"):
+        raise HTTPException(409, "Сначала сохрани профиль.")
+    with db() as conn:
+        if not conn.execute("DELETE FROM learners WHERE id=? AND rev=?", (sid,rev)).rowcount:
+            raise HTTPException(409, "Сессия изменилась. Обнови страницу.")
+    response.delete_cookie(COOKIE)
+    return {"stage":"intro"}
 
 
 class EditProfile(Settings):
@@ -539,8 +595,13 @@ def coach(message: CoachAction, request: Request):
 
 
 @app.delete("/api/state")
-def reset(request: Request, response: Response):
+def reset(request: Request, response: Response, revision: int | None = None):
     with db() as conn:
+        sid = request.cookies.get(COOKIE)
+        if conn.execute("SELECT 1 FROM memories WHERE sid=?", (sid,)).fetchone():
+            if not conn.execute("SELECT 1 FROM learners WHERE id=? AND rev=?", (sid,revision)).fetchone():
+                raise HTTPException(409, "Сначала войди в профиль и подтверди удаление.")
+            conn.execute("DELETE FROM memories WHERE sid=?", (sid,))
         if ORIGIN:
             conn.execute(
                 "DELETE FROM demo_sessions WHERE id=?", (request.cookies.get(COOKIE),)

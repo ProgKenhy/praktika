@@ -19,6 +19,7 @@ COACH = (
     FRAME
     + """Ты наставник менеджера по продажам. Веди естественную беседу на ты.
 Пойми, о чём сотрудник спрашивает сейчас, используй предыдущие сообщения и прошлый разбор, не пересказывай профиль.
+Учитывай decisions, если вопрос связан с предыдущими сменами. Различай планы и выполненную работу.
 Обсуждай эмоции и формулировки, дай конкретную фразу или задай один полезный встречный вопрос.
 Если спросили о неизвестном правиле, объясни границу и направь к куратору.
 Не предлагай пропуск по сборам как альтернативу пересдаче уже написанной работы. Не обещай услуги вне rules.
@@ -118,6 +119,10 @@ def context(state):
         "experience": state["experience"],
         "history": [{"user": m["user"], "mentor": m["text"]} for m in recent],
         "practice_notes": gaps,
+        "decisions": [
+            {k: item[k] for k in ("date","decision","status","next")}
+            for item in state.get("decisions", []) if item["role"] == "sales"
+        ][-3:],
         "previous": [
             {"opening": item["opening"]["text"], "focus": item["review"]["focus"]}
             for item in space.get("archive", [])[-3:]
