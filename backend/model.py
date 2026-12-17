@@ -198,7 +198,7 @@ def complete(instruction, data, *, max_tokens=900):
             if (
                 endpoint == ROUTER
                 or attempt
-                or result.status_code != 503
+                or result.status_code not in (500, 503)
                 or "Retry-After" in result.headers
             ):
                 break

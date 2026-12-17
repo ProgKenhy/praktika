@@ -95,6 +95,21 @@ class ProbeTests(TestCase):
             self.assertEqual(post.call_count, 2)
             sleep.assert_called_once()
 
+    def test_http500_fallback_once(self):
+        request = httpx.Request("POST", "https://example.invalid")
+        outage = httpx.Response(500, request=request, json={})
+        from backend.model import config
+
+        config()["OPENROUTER_API_KEY"] = "test-secondary"
+        with (
+            patch("backend.model.reserve_request") as reserve,
+            patch("backend.model.httpx.post", return_value=outage) as post,
+        ):
+            with self.assertRaises(ModelError):
+                complete("test", {})
+            self.assertEqual(post.call_count, 2)
+            reserve.assert_called_once()
+
     def test_budget_and_fallback(self):
         from tempfile import TemporaryDirectory
         from pathlib import Path

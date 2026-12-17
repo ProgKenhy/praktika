@@ -5,6 +5,7 @@ from difflib import SequenceMatcher
 from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
+from . import development
 from .course import LESSONS, reference
 from .mentor import UNKNOWN
 from .model import ModelError, complete
@@ -20,6 +21,7 @@ COACH = (
     + """Ты наставник менеджера по продажам. Веди естественную беседу на ты.
 Пойми, о чём сотрудник спрашивает сейчас, используй предыдущие сообщения и прошлый разбор, не пересказывай профиль.
 Учитывай decisions, если вопрос связан с предыдущими сменами. Различай планы и выполненную работу.
+В progress повторная ошибка отмечена repeat, единичная gap, исправленная fixed. Отмечай исправления, не называй их текущими ошибками.
 Обсуждай эмоции и формулировки, дай конкретную фразу или задай один полезный встречный вопрос.
 Если спросили о неизвестном правиле, объясни границу и направь к куратору.
 Не предлагай пропуск по сборам как альтернативу пересдаче уже написанной работы. Не обещай услуги вне rules.
@@ -106,19 +108,10 @@ def generate(prompt, data, schema):
 def context(state):
     space = state.get("coach", {})
     recent = space.get("messages", [])[-4:]
-    attempts = [
-        *state["attempts"],
-        *[v["last"] for v in state.get("chats", {}).values() if v.get("last")],
-    ]
-    gaps = {
-        a["topic"]: [c["label"] for c in a["feedback"] if c["status"] != "ok"]
-        for a in attempts
-        if a["grade"] != "unknown"
-    }
     return {
         "experience": state["experience"],
         "history": [{"user": m["user"], "mentor": m["text"]} for m in recent],
-        "practice_notes": gaps,
+        "progress": development.notes(state),
         "decisions": [
             {k: item[k] for k in ("date","decision","status","next")}
             for item in state.get("decisions", []) if item["role"] == "sales"
@@ -208,12 +201,12 @@ def create_scene(state, space, text):
             target = "promise"
     if not text and (recent or not data["history"]):
         order = ["process", "product", "promise"]
-        gaps = data["practice_notes"]
+        gaps = [r["topic"] for r in data["progress"] if r["trend"] in ("repeat", "gap")]
         target = min(
             order,
             key=lambda k: (
                 max((i for i, o in enumerate(recent) if o["topic"] == k), default=-1),
-                not gaps.get(k),
+                gaps.index(k) if k in gaps else len(gaps),
             ),
         )
     n = space.get("serial", 0)

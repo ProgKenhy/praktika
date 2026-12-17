@@ -68,8 +68,9 @@ PROMPT = """Ты наставник начинающего маркетолог�
 Если есть предыдущая версия previous, укажи, что изменилось. Нельзя придумывать факты, цены, ссылки, контакты, сроки, гарантии или прогнозировать конверсию.
 Различай адресата объявления и участника события. Если объявление адресовано родителям, это не означает, что они могут прийти на занятие ребёнка. Не приглашай на занятие родителей и не советуй это делать без явного основания в fact.
 Не проси добавить сведения, которые уже есть в любом из полей draft. Не изменяй целевое действие.
-На русском, обращайся на ты. Верни строго JSON без разметки
-{"quote":"непрерывный фрагмент текущего объявления до 100 знаков без кавычек вокруг","strength":"что уже получается","advice":"одна приоритетная правка и почему","rewrite":"пример одной улучшенной фразы по брифу"}."""
+Для checks отдельно проверь benefit (понятна ли польза семье), claim (подкреплены ли обещания фактами), cta (соответствует ли кнопка цели). Для каждого укажи status ok или revise и короткую точную цитату из текущего текста, для cta только из кнопки, для benefit и claim только из заголовка или основного текста. Неверное действие кнопки отмечай только в cta. Если нет доказательства, пропусти критерий.
+На русском, обращайся на ты. Верни один корректный JSON-объект без Markdown. Внутри строк используй кавычки «». Все поля первого уровня обязательны.
+{"quote":"дословный непрерывный фрагмент одного поля draft до 100 знаков без кавычек вокруг","strength":"что уже получается","advice":"одна приоритетная правка и почему","rewrite":"улучшенная фраза по брифу","checks":{"benefit":{"status":"ok или revise","quote":"цитата"},"claim":{"status":"ok или revise","quote":"цитата"},"cta":{"status":"ok или revise","quote":"цитата"}}}"""
 
 
 def assess(campaign, previous):
@@ -79,6 +80,29 @@ def assess(campaign, previous):
         {"brief": BRIEFS[campaign.brief], "draft": draft, "previous": previous},
         max_tokens=1100,
     )
+    # Optional evidence never blocks an otherwise valid editorial review.
+    checks = {}
+    if isinstance(raw, dict):
+        raw = dict(raw)
+        extra = raw.pop("checks", {})
+        if isinstance(extra, dict):
+            for key in ("benefit", "claim", "cta"):
+                check = extra.get(key)
+                if not isinstance(check, dict) or check.get("status") not in (
+                    "ok",
+                    "revise",
+                ):
+                    continue
+                quote = check.get("quote")
+                fields = (
+                    [draft["cta"]] if key == "cta" else [draft["title"], draft["body"]]
+                )
+                if (
+                    isinstance(quote, str)
+                    and 2 <= len(quote.strip()) <= 150
+                    and any(quote in field for field in fields)
+                ):
+                    checks[key] = {"status": check["status"], "quote": quote}
     try:
         result = Critique.model_validate(raw)
     except ValidationError:
@@ -87,4 +111,4 @@ def assess(campaign, previous):
         raise ModelError("invalid assessment")
     if re.search(r"https?://|www\.|\S+@\S+|\d{7}", result.rewrite, re.I):
         raise ModelError("format")
-    return result.model_dump()
+    return {**result.model_dump(), **({"checks": checks} if checks else {})}

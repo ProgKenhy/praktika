@@ -18,7 +18,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, StrictInt, StrictBool
 
 from .coach import advise, rehearse
-from . import memory, shift, workday
+from . import development, memory, shift, workday
 from .marketing import Campaign, BRIEFS, assess
 from .mentor import answer
 from .model import ModelError
@@ -117,6 +117,8 @@ def save(sid, rev, state, *, enable=False):
 def present(rev, state):
     view = {"revision": rev, **state, "briefs": BRIEFS}
     view["day"] = workday.dashboard(state)
+    view.pop("growth", None)
+    view["development"] = {"sales": development.plan(state), "marketing": development.plan(state, True)}
     view.pop("exchange", None)
     view.pop("chats", None)
     view["inbox"] = [
@@ -452,6 +454,7 @@ def assess_reply(message, sid, rev, data):
     if len(text) < 3:
         raise HTTPException(422, "Напиши ответ родителю.")
     allow_inference(sid)
+    data["growth"] = development.history(data)
     try:
         if message.topic:
             topic = message.topic
@@ -470,13 +473,17 @@ def assess_reply(message, sid, rev, data):
                 if trial["attempts"][0]["grade"] != "unknown":
                     workday.record(data, topic)
                 last = trial["attempts"][0]
+                development.sales(data["growth"], last, "Тренировка", workday.today().isoformat())
                 tip = next((f["tip"] for f in last["feedback"] if f["status"] != "ok" and f.get("tip")), "Попробуй ответить конкретнее, опираясь на правило.")
                 workday.observe(data, "sales", topic, last["grade"], "" if last["grade"] == "pass" else tip)
             else:
                 chats.setdefault(topic, {})["exchange"] = trial["exchange"]
                 workday.observe(data, "sales", topic, "exchange", "Появилось уточнение. Ответь на него прямо, без повторения всего первого сообщения.")
         else:
+            before = len(data["attempts"])
             submit(data, text)
+            if len(data["attempts"]) > before:
+                development.sales(data["growth"], data["attempts"][-1], "Курс", workday.today().isoformat())
     except ModelError as error:
         logging.getLogger(__name__).warning("assessment failed: %s", error.category)
         if str(error) == "demo limit":
@@ -533,6 +540,8 @@ def campaign(message: Campaign, request: Request):
                     "Не удалось проверить текст. Сохрани черновик или попробуй ещё раз.",
                 ) from None
             work["versions"] = [*versions, {"draft": draft, "review": result}][-3:]
+            data["growth"] = development.history(data)
+            development.record_review(data["growth"],message.brief,result,workday.today().isoformat())
             workday.record(data, "review-" + message.brief)
         if all(len(value) >= 2 for value in draft.values()) and (
             message.action == "review" or draft != work.get("draft")
