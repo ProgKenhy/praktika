@@ -2,7 +2,7 @@
 
 from datetime import datetime, timedelta, timezone
 
-from . import shift
+from . import shift, followup
 from .marketing import BRIEFS
 from .practice import ORDER, progress
 
@@ -41,12 +41,14 @@ def schedule(state):
         "draft-" + briefs[1],
         "review-" + briefs[2],
     ]
-    return {
+    day = {
         "date": date.isoformat(),
         "sales": sales,
         "marketing": marketing,
         "done": [],
     }
+    followup.rollover(stored, day)
+    return day
 
 
 def record(state, *actions):
@@ -76,10 +78,22 @@ def dashboard(state):
         "sales": day["sales"][:3],
         "marketing": day["marketing"][:3],
         "skills": progress(state),
+        "carry": day.get("carry", {}),
+        "tomorrow": {role: followup.plan(day, role) for role in shift.ROLES},
         "stories": {role: shift.view(day, role) for role in shift.ROLES},
     }
 
 
-def observe(state, role, key, result, tip=""):
+def observe(state, role, key, result, tip="", title=""):
     day = state["day"] = schedule(state)
-    shift.observe(day, role, key, result, tip, LOCAL)
+    story = day.get("stories", {}).get(role)
+    if story and story["phase"] == "closed":
+        plan = followup.plan(day, role)
+        if plan and result in ("pass", "finish", "draft", "review"):
+            actions = [key] if role == "sales" else [result + "-" + key]
+            if result == "review":
+                actions.append("draft-" + key)
+            if plan["task"] in actions:
+                story["resolved"] = True
+        return
+    shift.observe(day, role, key, result, tip, LOCAL, title)

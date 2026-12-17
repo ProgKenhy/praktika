@@ -162,3 +162,93 @@ class WorkdayTests(TestCase):
             self.assertEqual(shift.view(day, "sales")["phase"], "closed")
             self.assertFalse(shift.decide(day, "sales", option, workday.LOCAL))
             self.assertEqual(day["done"], [])
+
+    def test_sales_choices_change_next_day(self):
+        from backend import shift
+
+        for branch in ("next", "handoff", "rehearse"):
+            data = {"attempts": []}
+            a, b = workday.dashboard(data)["stories"]["sales"]["pair"]
+            workday.observe(data, "sales", a, "pass")
+            self.assertTrue(shift.decide(data["day"], "sales", branch, workday.LOCAL))
+            if branch == "next":
+                workday.observe(data, "sales", b, "pass")
+            elif branch == "rehearse":
+                self.assertEqual(
+                    workday.dashboard(data)["tomorrow"]["sales"]["task"], "live"
+                )
+                workday.observe(data, "sales", "live", "finish")
+            plan = workday.dashboard(data)["tomorrow"]["sales"]
+            expected = "live" if branch == "next" else b
+            self.assertEqual(plan["task"], expected)
+            self.clock.return_value += timedelta(days=1)
+            day = workday.dashboard(data)
+            self.assertEqual(day["carry"], {"sales": plan})
+            self.assertEqual(day["sales"][0], expected)
+            self.assertEqual(len(set(day["sales"])), 3)
+            self.assertEqual(day["done"], [])
+            self.assertFalse(any(s["mastered"] for s in day["skills"]))
+            workday.record(data, expected)
+            self.clock.return_value += timedelta(days=1)
+            self.assertEqual(workday.dashboard(data)["carry"], {})
+
+    def test_headline_then_review_across_midnight(self):
+        a, b = self.start["day"]["stories"]["marketing"]["pair"]
+
+        def save(title, body):
+            current = self.state()
+            return self.c.post(
+                "/api/campaign",
+                json=dict(
+                    revision=current["revision"],
+                    brief=a,
+                    title=title,
+                    body=body,
+                    cta="Открыть",
+                    action="save",
+                ),
+            ).json()
+
+        first = save("Привет", "Как дела?")
+        self.assertEqual(self.decide(first, "marketing", "headline").status_code, 200)
+        same = save("ПРИВЕТ", "Новый текст")
+        self.assertEqual(same["day"]["stories"]["marketing"]["phase"], "headline")
+        saved = save("Вопрос семьи", "Новый текст")
+        self.assertEqual(saved["day"]["stories"]["marketing"]["phase"], "closed")
+        plan = saved["day"]["tomorrow"]["marketing"]
+        self.assertEqual(plan["task"], "review-" + a)
+        self.clock.return_value += timedelta(days=1)
+        nextday = self.state()
+        self.assertEqual(nextday, self.state())
+        self.assertEqual(nextday["day"]["carry"], {"marketing": plan})
+        self.assertEqual(nextday["day"]["marketing"][0], "review-" + a)
+        self.assertEqual(nextday["campaigns"][a]["draft"]["title"], "Вопрос семьи")
+        self.assertEqual(self.decide(saved, "marketing", b).status_code, 409)
+        self.c.delete("/api/state")
+        self.assertEqual(self.state(), {"stage": "intro"})
+
+    def test_followup_can_be_done_early(self):
+        from backend import shift
+
+        state = {"attempts": []}
+        a, b = workday.dashboard(state)["stories"]["sales"]["pair"]
+        workday.observe(state, "sales", a, "pass")
+        shift.decide(state["day"], "sales", "handoff", workday.LOCAL)
+        workday.observe(state, "sales", b, "exchange", "Подскажи")
+        self.assertTrue(workday.dashboard(state)["tomorrow"]["sales"])
+        workday.observe(state, "sales", b, "pass")
+        self.assertIsNone(workday.dashboard(state)["tomorrow"]["sales"])
+
+    def test_pending_survives_other_role_and_expires(self):
+        state = {"attempts": []}
+        a, b = workday.dashboard(state)["stories"]["marketing"]["pair"]
+        workday.observe(state, "marketing", a, "draft")
+        workday.observe(state, "marketing", b, "draft")
+        plan = workday.dashboard(state)["tomorrow"]["marketing"]
+        self.assertEqual(plan["task"], "review-" + b)
+        self.clock.return_value += timedelta(days=1)
+        workday.record(state, "mentor")
+        self.clock.return_value += timedelta(days=2)
+        self.assertEqual(workday.dashboard(state)["carry"], {"marketing": plan})
+        self.clock.return_value += timedelta(days=5)
+        self.assertEqual(workday.dashboard(state)["carry"], {})

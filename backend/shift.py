@@ -28,13 +28,18 @@ def choices(s, role):
     if s["phase"] == "start":
         return s["pair"]
     if s["phase"] == "fork":
-        return ["next", "review" if role == "marketing" else "handoff"]
+        return (
+            ["next", "review", "headline"]
+            if role == "marketing"
+            else ["next", "handoff", "rehearse"]
+        )
     return []
 
 
 def view(day, role):
     s = story(day, role)
-    return {**s, "options": choices(s, role)}
+    visible = {k: v for k, v in s.items() if k != "original"}
+    return {**visible, "options": choices(s, role)}
 
 
 def log(s, text, tz, mentor=False):
@@ -71,7 +76,7 @@ def finish(s, text, tz):
     log(s, text, tz)
 
 
-def decide(day, role, option, tz):
+def decide(day, role, option, tz, title=""):
     s = story(day, role)
     if option not in choices(s, role):
         return False
@@ -80,7 +85,25 @@ def decide(day, role, option, tz):
         start(s, role, option, tz)
         return True
     other = labels(role)[s["other"]]
-    if option == "next":
+    if option == "rehearse":
+        s.update(phase="rehearse", target="live")
+        log(s, f"Разговор с семьёй ({other}) перенесли на следующую смену.", tz)
+        log(
+            s,
+            "Потренируйся с виртуальным клиентом и получи разбор перед разговором.",
+            tz,
+            True,
+        )
+    elif option == "headline":
+        s.update(phase="headline", target=s["first"], original=title.strip().casefold())
+        log(s, "Редактор просит другой заголовок для первого макета.", tz)
+        log(
+            s,
+            "Вынеси в заголовок вопрос семьи. Измени заголовок и сохрани полный макет.",
+            tz,
+            True,
+        )
+    elif option == "next":
         s.update(phase="second", target=s["other"])
         if role == "sales":
             log(s, f"Следующий разговор лично у тебя — {other}.", tz)
@@ -107,6 +130,7 @@ def decide(day, role, option, tz):
             True,
         )
     else:
+        s["outcome"] = "handoff"
         finish(
             s,
             f"Коллега принял второй разговор ({other}). За тебя ответ не засчитан.",
@@ -121,9 +145,15 @@ def decide(day, role, option, tz):
     return True
 
 
-def observe(day, role, key, result, tip, tz):
+def observe(day, role, key, result, tip, tz, title=""):
     """Advance only on actual work, including work begun outside the dashboard."""
     s = story(day, role)
+    if s["phase"] == "rehearse":
+        if key == "live" and result == "finish":
+            s["outcome"] = "rehearsed"
+            finish(s, "Репетиция завершена. Следующий разговор запланирован.", tz)
+            log(s, tip or "Перенеси один совет из разбора в следующий ответ.", tz, True)
+        return
     if key not in s["pair"] or s["phase"] == "closed":
         return
     day.setdefault("stories", {})[role] = s
@@ -143,6 +173,21 @@ def observe(day, role, key, result, tip, tz):
         if s["phase"] != "first":
             return
         start(s, role, key, tz)
+    if s["phase"] == "headline":
+        if title.strip().casefold() == s["original"]:
+            log(
+                s,
+                "Заголовок остался прежним. Измени его и сохрани макет ещё раз.",
+                tz,
+                True,
+            )
+            return
+        s.pop("original")
+        if result == "draft":
+            s["outcome"] = "headline"
+            finish(s, "Новый заголовок сохранён.", tz)
+            log(s, "Сверь новое обещание с фактами брифа перед разбором.", tz, True)
+            return
     if s["phase"] == "review" and result != "review":
         return
     if result in ("exchange", "revise", "unknown"):
@@ -180,6 +225,11 @@ def observe(day, role, key, result, tip, tz):
             True,
         )
     else:
+        s["outcome"] = (
+            "both" if not marketing else "pair" if result == "draft" else "reviewed"
+        )
+        if result == "review":
+            s["reviewed"] = key
         finish(
             s,
             (

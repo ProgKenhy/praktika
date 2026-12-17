@@ -333,7 +333,9 @@ class Decision(BaseModel):
 def decision(change: Decision, request: Request):
     sid, rev, data = current(request, change.revision)
     day = data["day"] = workday.schedule(data)
-    if day["date"] != change.date or not shift.decide(day, change.role, change.option, workday.LOCAL):
+    first = day.get("stories", {}).get(change.role, {}).get("first")
+    title = data.get("campaigns", {}).get(first, {}).get("draft", {}).get("title", "")
+    if day["date"] != change.date or not shift.decide(day, change.role, change.option, workday.LOCAL, title):
         raise HTTPException(409, "Ситуация изменилась. Обнови кабинет.")
     return save(sid, rev, data)
 
@@ -481,9 +483,9 @@ def campaign(message: Campaign, request: Request):
         ):
             workday.record(data, "draft-" + message.brief)
             if message.action == "review":
-                workday.observe(data, "marketing", message.brief, "review", result["advice"])
+                workday.observe(data, "marketing", message.brief, "review", result["advice"], draft["title"])
             else:
-                workday.observe(data, "marketing", message.brief, "draft")
+                workday.observe(data, "marketing", message.brief, "draft", title=draft["title"])
         work["draft"] = draft
         return save(sid, rev, data)
 
@@ -521,6 +523,7 @@ def coach(message: CoachAction, request: Request):
                 rehearse(data, action, text)
                 if action == "finish":
                     workday.record(data, "live")
+                    workday.observe(data, "sales", "live", "finish")
         except ModelError as error:
             logging.getLogger(__name__).warning(
                 "coach %s failed: %s", action, error.category
