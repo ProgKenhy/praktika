@@ -222,6 +222,7 @@ class WorkdayTests(TestCase):
         self.assertEqual(nextday, self.state())
         self.assertEqual(nextday["day"]["carry"], {"marketing": plan})
         self.assertEqual(nextday["day"]["marketing"][0], "review-" + a)
+        self.assertEqual(len({t.split("-")[1] for t in nextday["day"]["marketing"]}), 3)
         self.assertEqual(nextday["campaigns"][a]["draft"]["title"], "Вопрос семьи")
         self.assertEqual(self.decide(saved, "marketing", b).status_code, 409)
         self.c.delete("/api/state")

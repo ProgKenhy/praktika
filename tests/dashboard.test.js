@@ -61,3 +61,15 @@ test('chosen assignment has priority over an older draft',()=>{
   d.current.day.stories={marketing:{target:'move',log:[{text:'Добавь пользу'}]}}
   assert.deepEqual([...d.recommend(true,[])],['move','Переезд','Добавь пользу'])
 })
+
+test('follow-up respects swap, completion and chosen rehearsal',()=>{
+  const d=desk()
+  d.current.day.carry={sales:{task:'process',why:'Передано коллеге'}}
+  const tasks=d.dailyTasks(false)
+  assert.equal(d.recommend(false,tasks)[2],'Передано коллеге')
+  assert.notEqual(d.recommend(false,tasks.slice(1))[2],'Передано коллеге')
+  tasks[0].done=true
+  assert.notEqual(d.recommend(false,tasks)[2],'Передано коллеге')
+  d.current.day.stories={sales:{target:'live',log:[{text:'Подготовься'}]}}
+  assert.equal(d.recommend(false,tasks)[0],'live')
+})

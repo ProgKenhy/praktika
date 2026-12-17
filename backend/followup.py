@@ -84,6 +84,10 @@ def rollover(previous, day):
         ):
             continue
         order = day[role]
+        # Leave room for both other briefs, even if the format changes.
+        if role == "marketing":
+            brief = item["task"].split("-", 1)[1]
+            order.sort(key=lambda t: t.split("-", 1)[1] == brief)
         order.remove(item["task"])
         order.insert(0, item["task"])
         day.setdefault("carry", {})[role] = item

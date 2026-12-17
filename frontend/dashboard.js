@@ -68,13 +68,21 @@ function pathNodes(m){
     return {key:s.topic,title:s.title,status,detail,milestones,done:s.mastered,active:!!(t.exchange||trained||s.independent)}
   })
 }
+function carryTask(m,tasks){
+  const item=current.day.carry?.[m?'marketing':'sales']
+  if(!item)return
+  const task=tasks.find(t=>t.id===item.task)
+  if(task)return {...item,...task}
+}
 function recommend(m,tasks){
   const story=current.day.stories?.[m?'marketing':'sales']
   if(story?.target){
     const key=story.target
-    const topic=m?current.briefs[key].title:current.inbox.find(t=>t.topic===key).parent
+    const topic=key==='live'?'Репетиция перед разговором':m?current.briefs[key].title:current.inbox.find(t=>t.topic===key).parent
     return [key,topic,story.log.at(-1).text]
   }
+  const pending=carryTask(m,tasks)
+  if(pending&&!pending.done)return [pending.key,'Продолжение смены',pending.why]
   if(m){
     for(const key of Object.keys(current.briefs)){
       const w=current.campaigns?.[key],last=w?.versions.at(-1)
@@ -143,6 +151,7 @@ function cabinet(m){
   if(page===mapKey(m))return mapView(m)
   const tasks=dailyTasks(m), done=tasks.filter(t=>t.done).length
   const [go,title,note]=recommend(m,tasks)
+  const carry=carryTask(m,tasks)
   const date=new Date(current.day.date+'T12:00:00Z').toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long',timeZone:'UTC'})
   return `<div class="horizon">
     <div class="dateline">${safe(date)}</div>
@@ -155,7 +164,7 @@ function cabinet(m){
     <div class="agenda"><h2>Задачи дня</h2>
       ${tasks.map(t=>`<div class="todo ${t.done?'complete':''}">
         <button data-go="${t.key}"><span class="badge">${icon(t.done?'done':t.symbol)}</span>
-        <span><b>${safe(t.title)}</b><small>${t.done?'Выполнено':safe(t.note)}</small></span></button>
+        <span>${carry?.task===t.id?`<span class="from-day">Из смены ${carry.date.slice(8)}.${carry.date.slice(5,7)}</span>`:''}<b>${safe(t.title)}</b><small>${t.done?'Выполнено':safe(t.note)}</small></span></button>
         ${t.done?'':`<button class="swap" title="Заменить задачу" aria-label="Заменить задачу «${safe(t.title)}»" data-swap="${t.id}">${icon('swap')}</button>`}</div>`).join('')}
       <small class="daily-note">Обновление в полночь по Калининграду</small>
     </div>
@@ -190,13 +199,22 @@ function shiftPanel(m,inline=false){
   if(!story)return ''
   const {phase,target,first,other,log,options}=story
   const opening=phase==='start', closed=phase==='closed'
-  if(inline&&(opening||page!==(target||first)&&!(closed&&page===other)))return ''
-  const name=k=>m?current.briefs[k].title:current.inbox.find(t=>t.topic===k).parent
+  const rehearsal=phase==='rehearse'||story.outcome==='rehearsed'
+  if(inline&&(opening||page!==(target||first)&&!(closed&&page===other)&&!(page==='live'&&rehearsal)))return ''
+  const tomorrow=current.day.tomorrow?.[m?'marketing':'sales']
+  const name=k=>k==='live'?'Репетиция':m?current.briefs[k].title:current.inbox.find(t=>t.topic===k).parent
   const title=opening?(m?'Два брифа на одно окно. С чего начнём?':'Две семьи написали одновременно. Кому ответишь первым?'):
     log.filter(e=>!e.mentor).at(-1).text
   const note=log.at(-1)?.text
+  const context=k=>m?current.briefs[k].goal:({
+    process:'Дочь пропустила контрольную из-за сборов. Как теперь её написать?',
+    product:'За работу уже стоит четвёрка. Можно попробовать ещё раз?',
+    promise:'Нужен конкретный час на прокторинге. Можно его гарантировать?'
+  })[k]
   function option(k){
-    if(opening)return [name(k),m?current.briefs[k].channel:subjects[k]]
+    if(opening)return [name(k),context(k)]
+    if(k==='rehearse')return ['Сначала репетиция','Вторая семья переносится на завтра']
+    if(k==='headline')return ['Сменить заголовок','Сохранить новый вариант для редактора']
     if(k==='handoff')return ['Передать коллеге','Закрыть очередь без зачёта']
     if(k==='review')return ['Проверить первый макет','Второй останется в резерве']
     return [m?'Подготовить второй':'Ответить лично',name(other)]
@@ -210,6 +228,7 @@ function shiftPanel(m,inline=false){
       return `<button type="button" data-choice="${k}"><span>${safe(label)}<small>${safe(detail)}</small></span>${icon('next')}</button>`
     }).join('')}
     ${target&&!inline?`<button data-go="${target}">${safe(name(target))} · Продолжить ${icon('next')}</button>`:''}</div>
+    ${tomorrow&&(closed||!opening&&phase!=='fork')?`<div class="next-shift">${icon('route')}<span><b>${closed?'На следующую смену':'Если отложить до завтра'}</b>${safe(tomorrow.why)}</span></div>`:''}
     ${log.length?`<details><summary>Лента дня · ${log.length}</summary>${log.map(e=>`<div class="entry"><time>${safe(e.time)}</time><span>${e.mentor?'<b>Наставник</b> · ':''}${safe(e.text)}</span></div>`).join('')}</details>`:''}
     </div>`
 }
@@ -226,6 +245,7 @@ function chooseShift(option){
     showPage(dest||page)
     const panel=document.querySelector('.shift')
     if(!dest||dest===origin)panel?.scrollIntoView({block:'center'})
+    if(option==='headline')$('copyForm')?.elements.title.focus()
     if(option==='review')document.querySelector('#copyForm [value=review]')?.focus()
   })
 }

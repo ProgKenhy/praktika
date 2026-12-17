@@ -173,3 +173,7 @@ body.dashboard:not(.overview) section{max-width:860px;width:100%;margin:auto}
 }
 .pause-tip{background:var(--nav);color:var(--accent);border-radius:14px;padding:14px 18px;font-size:15px;line-height:1.5;margin-top:12px;overflow-wrap:anywhere}
 .pause-tip button{display:block;min-height:44px;text-decoration:underline;padding:0}
+.next-shift{display:flex;align-items:flex-start;gap:12px;background:#ffffffa8;padding:14px 16px;border-radius:14px;margin-top:12px;font-size:14px;line-height:1.45}
+.next-shift svg{flex:none}
+.next-shift b{display:block;margin-bottom:3px}
+.todo .from-day{display:block;color:var(--accent);font-size:12px;font-weight:650;margin-bottom:4px}

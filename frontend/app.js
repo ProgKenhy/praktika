@@ -312,6 +312,7 @@ function live(){
   const space=current.coach||{}
   const scene=space.scene, last=space.archive?.at(-1)
   if(!scene)return `<h1 class="long">${last?'Как прошёл разговор':'Какой разговор потренируем?'}</h1>
+    ${shiftPanel(false,true)}
     ${last?summary(last):'<p>Напиши, что вызывает трудности. Можно оставить поле пустым и доверить выбор наставнику.</p>'}
     <form id="createScene">
       <label for="draft">Пожелание к новой ситуации</label>
@@ -321,6 +322,7 @@ function live(){
     </form>
     <button class="route" data-go="mentor">Обсудить с наставником →</button>`
   return `<h1 class="long">${safe(scene.opening.parent)} · диалог</h1>
+    ${shiftPanel(false,true)}
     <small>${scene.prepared?"Подготовленная ситуация · ":""}Виртуальный клиент. Тренировка без зачёта.</small>
     <div class="thread">${transcript(scene)}</div>
     <form id="liveChat">
