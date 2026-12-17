@@ -90,6 +90,8 @@ function recommend(m,tasks){
         return [key,'Продолжи макет',current.briefs[key].title+' · '+(last?'Правки уже есть. Сравни их с разбором.':'Сверь текст с задачей и добавь понятный призыв к действию.')]
       }
     }
+    const edit=priorities(true)[0]
+    if(edit)return [edit.target,edit.label,edit.tip]
     const item=Object.entries(current.campaigns||{}).find(([,w])=>w.versions.length===1)
     if(item)return [item[0],'Доработай объявление',item[1].versions[0].review.advice]
   }else{
@@ -97,7 +99,12 @@ function recommend(m,tasks){
     if(chat)return [chat.topic,'Вернись к семье',chat.parent+' · '+(chat.exchange?chat.exchange.text:'У тебя остался черновик ответа.')]
     if(current.coach?.scene)return ['live','Продолжи разговор',current.coach.scene.opening.text]
     if(current.stage==='practice'&&current.task.exchange)return ['course','Родитель ждёт уточнения',current.task.exchange.text]
+    const practice=priorities(false)[0]
+    if(practice)return [practice.target,practice.label,practice.tip]
     const weak=current.day.skills.find(s=>!s.mastered&&s.focus.length)
+    if(weak&&skillRows(false).some(r=>r.target===weak.topic&&r.trend==='fixed')){
+      return ['course','Подтверди исправление','В тренировке получилось. Проверь результат самостоятельным ответом в курсе.']
+    }
     if(weak){
       const inCourse=current.stage==='result'||current.task?.topic===weak.topic||current.stage==='review'&&current.attempts.at(-1)?.topic===weak.topic
       return [inCourse?'course':weak.topic,'Повтори тему «'+weak.title+'»',weak.focus[0]]
@@ -132,9 +139,11 @@ function mapView(m){
   const total=pathNodes(m).filter(n=>n.done).length
   return `<h1>Карта развития</h1>
     <p>${m?'Получен разбор по '+total+' из 3 брифов. Повторная проверка покажет, что изменилось.':'Самостоятельно подтверждено навыков — '+total+' из 3. Свободные тренировки учитываются отдельно.'}</p>
+    ${growthView(m)}
+    <h2>${m?'Брифы':'Темы курса'}</h2>
     ${journey(m,true)}
     <small>Нажми на тему, чтобы открыть ${m?'редактор брифа':'тренировку с семьёй'}. Этапы доступны в любом порядке.</small>
-    <button class="primary" data-go="${m?'portfolio':'course'}">${m?'Сравнить свои работы':'Открыть личный план'}</button>
+    <button class="primary" data-go="${m?'portfolio':'course'}">${m?'Сравнить свои работы':'Открыть учебный курс'}</button>
     <button class="route" data-go="${m?'examples':'journal'}">${m?'Изучить примеры кампаний':'Посмотреть историю ответов'} →</button>`
 }
 function profile(m){
@@ -172,7 +181,8 @@ function cabinet(m){
       <h2>${safe(title)}</h2><p>${safe(note)}</p>
       <button data-go="${go}">${({live:'К тренировке',mentor:'Спросить',course:'К плану',skills:'На карту',map:'На карту'})[go]||(m?'В редактор':'К диалогу')} ${icon('next')}</button></div>
     </div>
-    <div class="map-title"><h2>Карта развития</h2><button class="route" data-go="${mapKey(m)}">Подробнее ${icon('next')}</button></div>
+    <div class="map-title"><h2>Карта развития</h2><button class="route" data-go="${mapKey(m)}">План развития ${icon('next')}</button></div>
+    ${skillRows(m).length?`<button class="growth-link" data-go="${mapKey(m)}">${icon('route')} ${safe(skillRows(m)[0].label)} · ${trendNames[skillRows(m)[0].trend]} →</button>`:''}
     ${journey(m)}
     <button class="memory-link" data-go="${accountKey(m)}">${icon('time')}
       <span>${current.persistent?'Память включена · История решений':'Сохранить прогресс между сессиями'}</span>${icon('next')}</button>`
@@ -351,4 +361,80 @@ function memoryAction(action){
     if(page==='account'||page==='author')showPage(page)
     showCode(result.code)
   })
+}
+
+const trendNames={repeat:'Повторяется',gap:'Нужна правка',fixed:'Исправлено',steady:'Стабильно верно',initial:'Первый успех'}
+const pointNames={ok:'Верно',missing:'Не упомянуто',wrong:'Ошибка',revise:'Нужна правка'}
+function skillRows(m){
+  return current.development?.[m?'marketing':'sales']||[]
+}
+function priorities(m){
+  return skillRows(m).filter(r=>r.trend==='repeat'||r.trend==='gap')
+}
+function growthSteps(m){
+  const rows=skillRows(m),steps=[]
+  const add=(dest,title,detail)=>{
+    if(!steps.some(s=>s.dest===dest)&&steps.length<3)steps.push({dest,title,detail})
+  }
+  for(const r of priorities(m)){
+    const label=m?current.briefs[r.target].title:subjects[r.target]
+    add(r.target,r.label,label+' · '+r.tip)
+  }
+  if(m){
+    const drafts=Object.keys(current.briefs)
+    for(const key of drafts){
+      const w=current.campaigns?.[key]
+      if(campaigns.has(key)||w?.versions.length===1)
+        add(key,current.briefs[key].title,w?.versions[0]?.review.advice||'Заверши черновик и отправь его на разбор.')
+    }
+    for(const key of drafts.filter(k=>!current.campaigns?.[k]?.versions.length))
+      add(key,current.briefs[key].title,current.briefs[key].lesson)
+    add('portfolio','Сравни версии','Проверь, как изменились обещание и призыв после правок.')
+    add('examples','Разбери прошлые кампании','Сопоставь цель каждого объявления с его результатом.')
+    if(!steps.some(s=>drafts.includes(s.dest))){
+      const key=rows[0]?.target||drafts[0]
+      add(key,current.briefs[key].title,'Подготовь альтернативный вариант и сравни разборы.')
+    }
+  }else{
+    const skills=current.day.skills
+    const focus=skills.find(s=>!s.mastered&&s.focus.length)
+    const topic=focus?.topic||current.plan.find(k=>!skills.find(s=>s.topic===k)?.mastered)||skills.find(s=>!s.mastered)?.topic
+    if(!rows.length&&!current.answers.length)add('course','Определи стартовый уровень','Ответь на три вопроса, чтобы подобрать темы.')
+    const corrected=rows.some(r=>r.trend==='fixed')
+    if(topic&&!priorities(false).length&&!corrected){
+      const t=current.inbox.find(t=>t.topic===topic)
+      add(topic,subjects[topic],t.exchange?.text||t.question)
+    }
+    if(!skills.every(s=>s.mastered))add('course','Подтверди навык в курсе','Дойди до самостоятельной проверки. Тренировка с семьёй сохраняется отдельно.')
+    add('live','Примени навык в новой ситуации',current.coach?.archive?.at(-1)?.review.focus||'Потренируй ответ на неожиданное уточнение.')
+    add('mentor','Обсуди сложный момент','Попроси наставника предложить другую формулировку.')
+    add('journal','Сверь с историей','Выбери один приём, который стоит повторить.')
+  }
+  return steps
+}
+function progressRow(r,m){
+  const source=m?r.points.at(-1).source:subjects[r.target]
+  return `<details class="skill-line ${r.trend}">
+    <summary><span><b>${safe(r.label)}</b><small>${safe(source)}</small></span>
+    <span class="trace" aria-label="Результаты от старых к новым">${r.points.map(p=>`<i class="${p.status==='ok'?'good':'miss'}" title="${pointNames[p.status]}">${p.status==='ok'?'✓':'!'}</i>`).join('')}</span>
+    <span class="verdict">${trendNames[r.trend]}</span></summary>
+    <p>Замечаний за последние проверки — ${r.errors} из ${r.points.length}. ${safe(r.tip)}</p>
+    ${r.points.map((p,i)=>`<div class="proof-point"><small>${i+1} · ${p.date?safe(p.date.split('-').reverse().join('.'))+' · ':''}${safe(p.source)} · ${pointNames[p.status]}</small>
+      ${p.quote?`<span>«${safe(p.quote)}»</span>`:'<span>В ответе пропущена эта деталь.</span>'}</div>`).join('')}
+    <button class="route" data-go="${r.target}">${m?'Открыть бриф':'К семье'} →</button></details>`
+}
+function growthView(m){
+  const rows=skillRows(m),active=priorities(m),fixed=rows.filter(r=>r.trend==='fixed')
+  const lead=active[0]
+  const note=lead?`${lead.label} · замечаний ${lead.errors} из ${lead.points.length}. ${lead.trend==='repeat'?'Начни с повторяющейся ошибки.':'Попробуй ещё раз.'}`:
+    fixed.length?`Исправлено в последней проверке — ${fixed.map(r=>r.label).join(', ')}. Закрепи результат.`:
+    rows.length?'По последним проверкам замечаний нет. Примени навык в другой задаче.':
+    m?'После разбора с цитатами здесь появится динамика редакторских навыков.':'План уточнится после первого оценённого ответа в курсе или во входящих.'
+  return `<div class="growth"><div class="dateline">Персональный план развития</div>
+    <h2>${safe(current.name)}, ${lead?'вот что стоит отработать':'вот твои следующие шаги'}</h2><p>${safe(note)}</p>
+    ${growthSteps(m).map((s,i)=>`<button data-go="${s.dest}"><em>0${i+1}</em><span><b>${safe(s.title)}</b><small>${safe(s.detail)}</small></span>${icon('next')}</button>`).join('')}</div>
+    ${rows.length?`<div class="trends"><h2>Динамика навыков</h2>
+      <p>До шести проверок на навык, слева направо. ✓ — верно, ! — замечание. Нажми на строку, чтобы увидеть детали.</p>
+      ${rows.map(r=>progressRow(r,m)).join('')}
+      <small>${m?'Сравниваем оценки ИИ с цитатами из проверенных макетов разных брифов.':'Учитываем оценённые тренировки и самостоятельные ответы курса. Пропускаем шаги с подсказкой курса и ответы без оценки.'}</small></div>`:''}`
 }

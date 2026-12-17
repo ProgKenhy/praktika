@@ -73,3 +73,17 @@ test('follow-up respects swap, completion and chosen rehearsal',()=>{
   d.current.day.stories={sales:{target:'live',log:[{text:'Подготовься'}]}}
   assert.equal(d.recommend(false,tasks)[0],'live')
 })
+
+test('repeat leads to practice and a correction leads to independent confirmation',()=>{
+  const d=desk()
+  const row={target:'process',label:'Получатель',trend:'repeat',tip:'Назови куратора'}
+  d.current.development={sales:[row],marketing:[]}
+  d.current.day.skills[0].focus=['Старое замечание']
+  assert.equal(d.growthSteps(false)[0].dest,'process')
+  assert.equal(d.recommend(false,[])[2],row.tip)
+  row.trend='fixed'
+  assert.equal(d.growthSteps(false)[0].dest,'course')
+  assert.equal(d.recommend(false,[])[0],'course')
+  assert.notEqual(d.recommend(false,[])[2],'Старое замечание')
+  assert.equal(d.priorities(false).length,0)
+})

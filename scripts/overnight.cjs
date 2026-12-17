@@ -17,7 +17,18 @@ raw, stats = response()
 raw["checks"]["objection"] = {"status":"ok","quote":"Сообщения мало"}
 raw["change"] = {"promise":"","retraction":""}
 practice.parent_turn=lambda *a: {"text":"А сообщения хватит?","generated":False,"usage":None}
-practice.complete=lambda *a,**kw: (raw,stats)
+from backend import marketing
+def evaluate(prompt,data,**kw):
+    if "куратору" in data["first_reply"]:
+        return raw,stats
+    checks={**raw["checks"],"recipient":{"status":"missing","quote":""},"document":{"status":"ok","quote":"Передайте справку"}}
+    return {**raw,"checks":checks},stats
+practice.complete=evaluate
+def assess(prompt,data,**kw):
+    cta=data["draft"]["cta"]
+    checks={"cta":{"quote":cta,"status":"ok" if cta=="Скачать памятку" else "revise"}}
+    return dict(quote=cta,strength="Есть кнопка",rewrite="Скачать памятку",advice="Проверь действие",checks=checks),{}
+marketing.complete=assess
 coach.complete=lambda prompt,*a,**kw: ({
     coach.CREATE:dict(parent="Полина",topic="product",text="Можно переписать контрольную ради пятёрки?"),
     coach.REVIEW:dict(text="Ты объяснил правило.",quote="Попытка одна",focus="Признать эмоции родителя")
@@ -38,6 +49,7 @@ uvicorn.Server(uvicorn.Config(app,log_level="warning")).run(sockets=[sock])
     server.stdout.once('data',data=>ok(Number(data.toString().trim())))
   })
   browser=await chromium.launch({executablePath:process.env.CHROME||'/opt/google/chrome/chrome'})
+  for(const width of [320,390,1440])await require('./development.cjs')(browser,port,width)
   for(const width of [390,1440]){
    date(17)
    const page=await browser.newPage({viewport:{width,height:900},isMobile:width<500})

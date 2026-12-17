@@ -196,3 +196,33 @@ body.dashboard:not(.overview) section{max-width:860px;width:100%;margin:auto}
 .memory-link svg{flex:none}
 .memory-link span{flex:1}
 .memory-card details{max-height:340px;overflow:auto}
+.growth,.growth-link{background:var(--nav);color:var(--accent);border-radius:20px;margin:18px 0 25px;padding:22px;overflow-wrap:anywhere}
+.growth-link{display:flex;align-items:center;gap:12px;width:100%;margin:12px 0;padding:14px;text-align:left;font-size:15px}
+.growth h2{margin-top:12px}
+.growth p,.trends p{font-size:15px;line-height:1.55;margin:9px 0 14px}
+.growth button{display:flex;align-items:center;gap:14px;width:100%;border-radius:14px;margin-top:8px;padding:14px;text-align:left;background:white;font-size:16px}
+.growth button:hover,.growth-link:hover{background:var(--tint)}
+.growth em{font-size:14px;font-style:normal;flex:none}
+.growth button span,.skill-line summary>span:first-child{min-width:0;flex:1}
+.growth small,.skill-line small{display:block;color:var(--dim);font-size:13px;font-weight:450;margin-top:4px;line-height:1.5}
+.trends{margin-bottom:28px;overflow-wrap:anywhere}
+.trends .skill-line{margin:0;border:0;border-bottom:1px solid #26443622;padding:0;background:transparent;border-radius:0}
+.skill-line summary{display:flex;align-items:center;gap:14px;padding:15px 0;font-size:15px;cursor:pointer}
+.skill-line summary::after{content:'+';font-size:18px}
+.skill-line[open] summary::after{content:'−'}
+.trace{display:flex;gap:4px}
+.trace i{display:grid;place-items:center;width:22px;height:24px;border-radius:6px;font-style:normal;font-size:13px}
+.trace .good{background:#d7f0dc;color:#185235}
+.trace .miss{background:#ffe5cb;color:#853910}
+.verdict{font-size:13px;color:var(--accent);width:135px}
+.repeat .verdict,.gap .verdict{color:#943b31}
+.proof-point{background:var(--nav);border-radius:12px;margin:6px 0;padding:10px 14px;font-size:15px}
+.trends>small{display:block;margin-top:12px}
+@media(max-width:700px){
+ .growth{padding:14px}
+ .growth button{gap:8px;padding:12px;font-size:15px}
+ .growth button svg{display:none}
+ .skill-line summary{display:grid;grid-template-columns:1fr auto;gap:8px}
+ .skill-line summary::after{grid-column:2;grid-row:1}
+ .trace,.verdict{grid-column:1/-1;width:auto}
+}
