@@ -98,6 +98,7 @@ function editor(key){
         <button class="route" value="save">Сохранить черновик</button>
         <small id="saveStatus" role="status">${campaigns.has(key)?'Изменения только в этой вкладке':work?'Сохранено в сессии':''}</small>
       </form>
+      ${shiftPanel(true,true)}
     </div><div><div class="proof">
       <small>Предпросмотр · ${safe(b.channel)}</small>
       <div class="poster">${cover(key)}<div><h2 id="proofTitle"></h2><p id="proofBody"></p><b id="proofCta"></b></div></div>

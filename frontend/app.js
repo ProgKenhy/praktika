@@ -371,6 +371,7 @@ function family(t){
   const last=t.last
   return `<button data-go="inbox" class="back">← Все обращения</button>
     <h1 class="long">${subjects[t.topic]}</h1>
+    ${shiftPanel(false,true)}
     ${last&&!t.exchange?`<details open class="context"><summary>Последний разговор · ${grades[last.grade]}</summary>
       ${thread(last)}${parentCard(last,last.reaction)}<h2>Разбор наставника</h2>${feedback(last)}</details>`:''}
     ${last&&!t.exchange?'<h2>Попробовать ещё раз</h2>':''}
@@ -469,6 +470,8 @@ async function loadLibrary(){
   } catch(e) { target.textContent=e.message }
 }
 function navigate(e){
+  const option=e.target.closest('[data-choice]')?.dataset.choice
+  if(option)return chooseShift(option)
   const swap=e.target.closest('[data-swap]')
   if(swap){
     const role=isCreative(page)?'marketing':'sales'
@@ -510,7 +513,9 @@ function navigate(e){
 if($('desk')){
   $('user').onclick=$('roles').onclick=$('desk').onclick=$('workspace').onclick=navigate
   window.onpopstate=()=>{if(current?.inbox)showPage(location.hash.slice(1))}
+  $('workspace').onfocusin=watchPause
   $('workspace').oninput=e=>{
+    watchPause()
     if(e.target.form?.id==='copyForm')editCampaign(e.target.form)
     else if(e.target.matches('textarea'))drafts.set(page,e.target.value)
   }

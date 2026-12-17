@@ -69,6 +69,12 @@ function pathNodes(m){
   })
 }
 function recommend(m,tasks){
+  const story=current.day.stories?.[m?'marketing':'sales']
+  if(story?.target){
+    const key=story.target
+    const topic=m?current.briefs[key].title:current.inbox.find(t=>t.topic===key).parent
+    return [key,topic,story.log.at(-1).text]
+  }
   if(m){
     for(const key of Object.keys(current.briefs)){
       const w=current.campaigns?.[key],last=w?.versions.at(-1)
@@ -144,6 +150,7 @@ function cabinet(m){
     <p>${done===3?'Все задачи на сегодня выполнены.':'Сегодня сделано '+done+' из 3 задач'}</p>
     <div class="meter" aria-hidden="true">${tasks.map((_,i)=>`<i class="${i<done?'filled':''}"></i>`).join('')}</div>
     </div>
+    ${shiftPanel(m)}
     <div class="today-grid">
     <div class="agenda"><h2>Задачи дня</h2>
       ${tasks.map(t=>`<div class="todo ${t.done?'complete':''}">
@@ -176,3 +183,87 @@ async function refreshDay(){
 }
 setInterval(refreshDay,60000)
 document.addEventListener('visibilitychange',refreshDay)
+
+// Optional simulation. Decisions are committed before navigation, like a task swap.
+function shiftPanel(m,inline=false){
+  const story=current.day?.stories?.[m?'marketing':'sales']
+  if(!story)return ''
+  const {phase,target,first,other,log,options}=story
+  const opening=phase==='start', closed=phase==='closed'
+  if(inline&&(opening||page!==(target||first)&&!(closed&&page===other)))return ''
+  const name=k=>m?current.briefs[k].title:current.inbox.find(t=>t.topic===k).parent
+  const title=opening?(m?'Два брифа на одно окно. С чего начнём?':'Две семьи написали одновременно. Кому ответишь первым?'):
+    log.filter(e=>!e.mentor).at(-1).text
+  const note=log.at(-1)?.text
+  function option(k){
+    if(opening)return [name(k),m?current.briefs[k].channel:subjects[k]]
+    if(k==='handoff')return ['Передать коллеге','Закрыть очередь без зачёта']
+    if(k==='review')return ['Проверить первый макет','Второй останется в резерве']
+    return [m?'Подготовить второй':'Ответить лично',name(other)]
+  }
+  return `<div class="shift ${inline?'compact':''}" role="region" aria-label="Событие смены">
+    <div class="pulse">${icon(closed?'done':opening?'time':'chat')} ${closed?'Итог ситуации':opening?'Событие смены':'Наставник'} · Симуляция</div>
+    <strong>${safe(title)}</strong>
+    ${note?`<p role="status">${closed?'Наставник · ':''}${safe(note)}</p>`:''}
+    <div class="branches">${options.map(k=>{
+      const [label,detail]=option(k)
+      return `<button type="button" data-choice="${k}"><span>${safe(label)}<small>${safe(detail)}</small></span>${icon('next')}</button>`
+    }).join('')}
+    ${target&&!inline?`<button data-go="${target}">${safe(name(target))} · Продолжить ${icon('next')}</button>`:''}</div>
+    ${log.length?`<details><summary>Лента дня · ${log.length}</summary>${log.map(e=>`<div class="entry"><time>${safe(e.time)}</time><span>${e.mentor?'<b>Наставник</b> · ':''}${safe(e.text)}</span></div>`).join('')}</details>`:''}
+    </div>`
+}
+function chooseShift(option){
+  const origin=page,role=isCreative(page)||isStudio(page)?'marketing':'sales'
+  run(async()=>{
+    current=await api('decision',{role,option,date:current.day.date,revision:current.revision})
+    const dest=current.day.stories[role].target
+    if(origin!==page){
+      if(page==='home'||page==='creative')showPage(page)
+      return
+    }
+    if(dest&&dest!==page)history.pushState(null,'','#'+dest)
+    showPage(dest||page)
+    const panel=document.querySelector('.shift')
+    if(!dest||dest===origin)panel?.scrollIntoView({block:'center'})
+    if(option==='review')document.querySelector('#copyForm [value=review]')?.focus()
+  })
+}
+
+// Only after a pause in an active form. No draft or timer leaves the tab.
+let pauseTimer
+function watchPause(){
+  clearTimeout(pauseTimer)
+  const form=$('copyForm')||$('chat')
+  if(!form||form.dataset.hinted)return
+  pauseTimer=setTimeout(()=>{
+    if(!form.isConnected||busy||document.hidden||!form.contains(document.activeElement))return
+    const box=document.createElement('div')
+    box.className='pause-tip'
+    box.setAttribute('role','status')
+    let tip
+    if(form.id==='chat'){
+      const chat=current.inbox.find(t=>t.topic===page)
+      tip=chat.exchange?'Прочитай последнее уточнение. Какой один вопрос ещё остался у семьи?':
+        chat.last?.grade==='revise'?chat.last.feedback.find(f=>f.status!=='ok')?.tip:
+        ({process:'Раздели ответ на два шага. Что делает родитель и что затем делает ученик?',
+          product:'Начни с того, почему семье важна оценка. Затем объясни границу правила.',
+          promise:'Отдели то, что семья может выбрать сама, от того, что зависит от наличия мест.'})[page]
+    }else{
+      const data=new FormData(form)
+      tip=!data.get('body').trim()?current.briefs[page].lesson:
+        !data.get('cta').trim()?'Какое одно действие нужно от семьи? Поставь этот глагол на кнопку.':
+        !data.get('title').trim()?'Какую проблему семьи решает текст? Вынеси её в заголовок.':
+        'Сравни обещание в тексте с фактами брифа. Можно ли подтвердить каждое условие?'
+    }
+    if(!tip)return
+    form.dataset.hinted='yes'
+    box.textContent='Наставник · '+tip
+    const dismiss=document.createElement('button')
+    dismiss.type='button'
+    dismiss.textContent='Скрыть'
+    dismiss.onclick=()=>box.remove()
+    box.append(dismiss)
+    form.append(box)
+  },30000)
+}

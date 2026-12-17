@@ -53,3 +53,11 @@ test('completed work stays separate by role and a full day points to the map',()
   assert.equal(d.recommend(false,d.dailyTasks(false))[0],'map')
   assert.equal(d.dailyTasks(true)[0].done,false)
 })
+
+test('chosen assignment has priority over an older draft',()=>{
+  const d=desk()
+  d.current.briefs.move={title:'Переезд'}
+  d.campaigns.set('lab',{title:'Клуб'})
+  d.current.day.stories={marketing:{target:'move',log:[{text:'Добавь пользу'}]}}
+  assert.deepEqual([...d.recommend(true,[])],['move','Переезд','Добавь пользу'])
+})
